@@ -56,7 +56,8 @@ class Recorder:
 
     def log(self, **record):
         self.seq += 1
-        entry = {"n": self.seq, "time_ns": time.time_ns(), **record}
+        self.last_ns = time.time_ns()
+        entry = {"n": self.seq, "time_ns": self.last_ns, **record}
         try:
             data = (json.dumps(entry, ensure_ascii=True, separators=(",", ":")) + "\n").encode()
             writeall(self.f, data)
@@ -111,6 +112,12 @@ def record(command, out=None, eof_on_term=False):
     trace = Recorder(path)
     if not out:
         print("ScopeCheck 录包 " + path, file=sys.stderr)
+    return run(command, trace, eof_on_term)
+
+
+def run(command, trace, eof_on_term, bridge=None):
+    if not command:
+        raise ValueError("请在 -- 后提供 MCP 服务器命令")
     try:
         child = subprocess.Popen(
             command,
@@ -121,7 +128,8 @@ def record(command, out=None, eof_on_term=False):
             start_new_session=eof_on_term,
         )
     except OSError:
-        trace.finish(127)
+        if not bridge:
+            trace.finish(127)
         raise
     done = threading.Event()
 
@@ -144,16 +152,26 @@ def record(command, out=None, eof_on_term=False):
     for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(sig, forward)
 
+    output_lock = threading.Lock()
+
+    def reply(data):
+        with output_lock:
+            writeall(1, data)
+
     def send():
         try:
             while not done.is_set():
                 data = os.read(0, 65536)
                 if not data or done.is_set():
                     break
-                trace.feed("in", data)
-                writeall(child.stdin.fileno(), data)
+                if bridge:
+                    bridge.chunk("in", data, lambda b: writeall(child.stdin.fileno(), b), reply)
+                else:
+                    trace.feed("in", data)
+                    writeall(child.stdin.fileno(), data)
         except (BrokenPipeError, OSError, ValueError):
-            pass
+            if bridge:
+                trace.failed = True
         finally:
             child.stdin.close()
 
@@ -164,13 +182,19 @@ def record(command, out=None, eof_on_term=False):
             data = os.read(child.stdout.fileno(), 65536)
             if not data:
                 break
-            trace.feed("out", data)
-            writeall(1, data)
-    except (BrokenPipeError, OSError):
+            if bridge:
+                bridge.chunk("out", data, None, reply)
+            else:
+                trace.feed("out", data)
+                writeall(1, data)
+    except (BrokenPipeError, OSError, ValueError):
         child.terminate()
     finally:
         child.stdout.close()
         code = child.wait()
         done.set()
-        trace.finish(code)
+        if not bridge:
+            trace.finish(code)
+        elif code or bridge.pending or any(bridge.streams.values()):
+            trace.failed = True
     return 74 if trace.failed else (code if code >= 0 else 128 - code)

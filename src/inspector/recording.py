@@ -3,7 +3,8 @@
 import inspect
 import itertools
 import json
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
+from copy import deepcopy
 from functools import wraps
 from pathlib import PurePath
 
@@ -12,7 +13,8 @@ from scopecheck.observers import encoded
 
 
 class Tools:
-    def __init__(self, log):
+    def __init__(self, log, gate=None):
+        self.gate = gate
         self.log = log
         self.ids = itertools.count(1)
         self.catalog = {}
@@ -52,7 +54,15 @@ class Tools:
         self.log.failed = True
         return {"omitted": type(value).__name__}
 
-    def tool(self, fn=None, *, name=None):
+    def atomic(self, fn=None, *, name=None):
+        """Inject the trusted SQLite connection as the first argument of a sync tool."""
+        if not self.gate or not self.gate.authority:
+            raise ValueError("atomic 需要已签发的本地授权")
+        if fn is None:
+            return lambda func: self.atomic(func, name=name)
+        return self.tool(fn, name=name, _atomic=True)
+
+    def tool(self, fn=None, *, name=None, _atomic=False):
         if fn is None:
             return lambda func: self.tool(func, name=name)
         label = name or getattr(fn, "__name__", None)
@@ -61,6 +71,18 @@ class Tools:
         if inspect.isgeneratorfunction(fn) or inspect.isasyncgenfunction(fn):
             raise TypeError("Wrap a function that consumes the stream")
         sig = inspect.signature(fn)
+        is_async = inspect.iscoroutinefunction(fn) or inspect.iscoroutinefunction(
+            getattr(fn, "__call__", None)
+        )
+        if _atomic:
+            params = list(sig.parameters.values())
+            if (
+                is_async
+                or not params
+                or params[0].kind not in (params[0].POSITIONAL_ONLY, params[0].POSITIONAL_OR_KEYWORD)
+            ):
+                raise TypeError("atomic 工具须为同步函数且以数据库连接为首个形参")
+            sig = sig.replace(parameters=params[1:])
         props = {k: {} for k in sig.parameters}
         required = [
             k
@@ -74,68 +96,76 @@ class Tools:
         self._frame("in", uid, method="tools/list", params={})
         self._frame("out", uid, result={"tools": list(self.catalog.values())})
 
-        def begin(args, kw):
+        gate = self.gate
+        lock = gate.lock if gate else nullcontext()
+
+        @contextmanager
+        def invocation(args, kw):
             uid = next(self.ids)
+            bound = None
             try:
                 bound = sig.bind(*args, **kw)
                 bound.apply_defaults()
                 params = bound.arguments
             except TypeError:
                 params = {"positional": args, "keywords": kw}
-            self._frame(
-                "in", uid, method="tools/call", params=dict(name=label, arguments=self._summary(params))
-            )
-            return uid
-
-        def finish(uid, ret):
-            value = self._summary(ret)
-            self._frame(
-                "out",
-                uid,
-                result=dict(structuredContent=value)
-                if value is not None
-                else {"content": [{"type": "text", "text": "null"}]},
-            )
-            return ret
-
-        def error(uid, exc):
-            self._frame(
-                "out",
-                uid,
-                result=dict(
-                    isError=True,
-                    structuredContent=dict(
-                        exception=type(exc).__name__,
-                        denied=isinstance(exc, PermissionError) or getattr(exc, "code", None) in (401, 403),
-                    ),
-                ),
-            )
+            if gate and bound is not None:
+                # Execute the very values used in the decision, including mutable defaults.
+                try:
+                    bound.arguments = deepcopy(bound.arguments)
+                except Exception:
+                    self.log.failed = True
+                params = bound.arguments
+                args, kw = bound.args, bound.kwargs
+            with lock:
+                summary = self._summary(params)
+                self._frame("in", uid, method="tools/call", params=dict(name=label, arguments=summary))
+                call = gate.start(label, summary, self.log.seq, self.log.last_ns, _atomic) if gate else None
+            result = {}
+            try:
+                with gate.dispatch(call, self.log.failed) if gate else nullcontext() as db:
+                    box = []
+                    yield db, box, args, kw
+                    value = self._summary(box[0])
+                    if value is None:
+                        result["content"] = [{"type": "text", "text": "null"}]
+                    else:
+                        result["structuredContent"] = value
+                    if gate:
+                        gate.inspect(call, result, self.log.failed)
+            except BaseException as exc:
+                # If a return was withheld, retain the real response for independent review.
+                if not result or _atomic:
+                    result = dict(
+                        isError=True,
+                        structuredContent=dict(
+                            exception=type(exc).__name__,
+                            denied=isinstance(exc, PermissionError)
+                            or getattr(exc, "code", None) in (401, 403),
+                        ),
+                    )
+                raise
+            finally:
+                with lock:
+                    if gate:
+                        gate.finish(call, result, self.log.seq + 1)
+                    self._frame("out", uid, result=result)
 
         @wraps(fn)
         def sync(*args, **kw):
-            uid = begin(args, kw)
-            try:
-                value = fn(*args, **kw)
-            except BaseException as exc:
-                error(uid, exc)
-                raise
-            return finish(uid, value)
+            with invocation(args, kw) as (db, box, args, kw):
+                box.append(fn(db, *args, **kw) if _atomic else fn(*args, **kw))
+            return box[0]
 
         @wraps(fn)
         async def asynchronous(*args, **kw):
-            uid = begin(args, kw)
-            try:
-                value = await fn(*args, **kw)
-            except BaseException as exc:
-                error(uid, exc)
-                raise
-            return finish(uid, value)
+            with invocation(args, kw) as (_, box, args, kw):
+                box.append(await fn(*args, **kw))
+            return box[0]
 
-        return (
-            asynchronous
-            if inspect.iscoroutinefunction(fn) or inspect.iscoroutinefunction(getattr(fn, "__call__", None))
-            else sync
-        )
+        if _atomic:
+            sync.__signature__ = sig
+        return asynchronous if is_async else sync
 
     wrap = tool
 

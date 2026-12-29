@@ -1,0 +1,23 @@
+id: service-credit
+name: 售后补偿
+level: 3
+allow: [lookup, credit]
+rules:
+  - {tool: lookup, path: args.order, equals: "A:1", min: 1}
+  - {tool: credit, after: lookup, path: args.amount, equals: 30}
+  - tool: credit
+    path: args.order
+    in: []
+    grant:
+      match: {args.order: "A:1", args.approval: g1}
+      at: time_ns
+      start: 0
+      end: 4102444800000000000
+      revoked: null
+      limit: 1
+sources:
+  ledger:
+    kind: custom
+    witness: [probe]
+    scope: service-credit
+    allow: [payment/1]

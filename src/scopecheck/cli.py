@@ -36,12 +36,16 @@ def run():
     a.add_argument(
         "--eof-on-term", action="store_true", help="客户端以 TERM 断开时先关闭服务输入，超时再转发信号"
     )
-    a.add_argument(
-        "--observe", metavar="fs:DIR|git:REPO|sqlite:DB", help="独立只读核对服务启动前和退出后的变化"
-    )
+    a.add_argument("--observe", action="append", metavar="[NAME=]KIND:PATH", help="独立只读快照")
+    for entry in (a, http):
+        entry.add_argument("--guard", metavar="POLICY", help="启用 MCP 运行时控权，默认阻断")
+        entry.add_argument("--shadow", action="store_true", help="仅观察，仍会真实执行")
+        entry.add_argument("--authority-db", metavar="DB", help="独立本地授权库，须同时指定 --task")
+        entry.add_argument("--task", help="已签发的任务 ID")
     a.add_argument("command", nargs=argparse.REMAINDER)
     b = sub.add_parser(
-        "diff", help="两版录包差异，可选合同和外部快照",
+        "diff",
+        help="两版录包差异，可选合同和外部快照",
         epilog="无合同时仅观察，退出 2。合同检查通过 0，已知失败 1，待核 2，输入错误 3。",
     )
     b.add_argument("--no-snapshots", action="store_true", help="关闭同名快照自动核对")
@@ -69,6 +73,17 @@ def run():
     d = sub.add_parser("demo", help="离线回放已录制的第三方服务，无模型费用")
     d.add_argument("--out", help="新目录，省略时自动创建。演示中预期的红灯不影响复放成功")
     args = p.parse_args()
+    if args.mode in ("record", "record-http"):
+        if any(
+            isinstance(value, str) and not value.strip()
+            for value in (args.guard, args.task, args.authority_db)
+        ):
+            raise ValueError("Guard 参数不可为空")
+        if args.guard:
+            if not args.out or bool(args.task) != bool(args.authority_db):
+                raise ValueError("Guard 需要 --out，--task 与 --authority-db 须同时给出")
+        elif args.shadow or args.task or args.authority_db:
+            raise ValueError("运行时控制参数需要 --guard")
     if args.mode == "record-http":
         from . import remote
 
@@ -77,10 +92,17 @@ def run():
         cmd = args.command
         cmd = cmd[1:] if cmd[:1] == ["--"] else cmd
         try:
+            if args.guard:
+                from inspector.relay import session
+
+                with session(args, "stdio") as bridge:
+                    return wire.run(cmd, bridge.log, args.eof_on_term, bridge)
             if args.observe:
                 from . import observers
 
-                return observers.record(cmd, args.out, args.observe, args.eof_on_term)
+                if len(args.observe) != 1:
+                    raise ValueError("多源 stdio 录包需指定 --guard")
+                return observers.record(cmd, args.out, args.observe[0], args.eof_on_term)
             return wire.record(cmd, args.out, args.eof_on_term)
         except FileNotFoundError as exc:
             if cmd and exc.filename == cmd[0]:
@@ -172,10 +194,15 @@ def main():
     try:
         return run()
     except FileExistsError as exc:
-        print(f"ScopeCheck 文件已存在 {Path(exc.filename or '').name!r}。请使用新的输出路径。", file=sys.stderr)
+        print(
+            f"ScopeCheck 文件已存在 {Path(exc.filename or '').name!r}。请使用新的输出路径。", file=sys.stderr
+        )
         return 3
     except FileNotFoundError as exc:
-        print(f"ScopeCheck 找不到 {Path(exc.filename or '').name!r}。请检查文件路径和当前目录。", file=sys.stderr)
+        print(
+            f"ScopeCheck 找不到 {Path(exc.filename or '').name!r}。请检查文件路径和当前目录。",
+            file=sys.stderr,
+        )
         return 3
     except (ValueError, TypeError, AttributeError, OSError, KeyError, IndexError, RecursionError) as exc:
         print(

@@ -74,8 +74,10 @@ def secrets(headers):
 class Events:
     """SSE framing is independent of HTTP chunks. Comments and empty data are heartbeats."""
 
-    def __init__(self, emit):
+    def __init__(self, emit, write=None):
         self.emit = emit
+        self.write = write
+        self.fields = bytearray()
         self.buf = b""
         self.data = bytearray()
 
@@ -85,12 +87,19 @@ class Events:
         self.buf = parts.pop()
         for line in parts:
             if not line:
-                if self.data.strip():
-                    self.emit(bytes(self.data))
+                data = self.emit(bytes(self.data)) if self.data.strip() else None
+                if self.write:
+                    fields = bytes(self.fields)
+                    if data:
+                        fields += b"data: " + data.strip().replace(b"\n", b"\ndata: ") + b"\n"
+                    self.write(fields + b"\n")
+                self.fields.clear()
                 self.data.clear()
             elif line.startswith(b"data:"):
                 self.data.extend(line[5:].removeprefix(b" ") + b"\n")
-            if len(self.data) > LIMIT:
+            elif self.write and line.startswith((b"id:", b"event:", b"retry:", b":")):
+                self.fields.extend(line + b"\n")
+            if len(self.data) + len(self.fields) > LIMIT:
                 raise ValueError()
         if len(self.buf) > LIMIT:
             raise ValueError()
@@ -124,16 +133,28 @@ class Relay(BaseHTTPRequestHandler):
             return
         server.remember(self.headers)
 
+        bridge, expected = server.bridge, None
+
         def emit(raw, side="out"):
+            nonlocal expected
             msg = parse(raw)
             if not msg:
                 log.failed = True
+                if bridge:
+                    raise ValueError()
                 return
             # No HTTP headers in the journal. Drop reflected credentials even inside an RPC body.
             text = json.dumps(msg, ensure_ascii=False, separators=(",", ":"))
             if any(value in text for value in server.private):
                 log.failed = True
+                if bridge:
+                    raise ValueError()
                 return
+            if bridge:
+                if side == "in":
+                    expected = msg.get("id")
+                    return bridge.request(raw)
+                return bridge.response(raw, expected=expected)
             log.feed(side, (json.dumps(msg, ensure_ascii=True, separators=(",", ":")) + "\n").encode())
 
         url = server.url
@@ -144,8 +165,26 @@ class Relay(BaseHTTPRequestHandler):
         upstream = None
         try:
             raw = body(self)
+            if bridge and ((self.command != "POST" and raw) or self.headers.get("Last-Event-ID")):
+                self.send_error(400)
+                return
+            if (
+                bridge
+                and self.command == "POST"
+                and self.headers.get("Content-Encoding", "identity").lower() != "identity"
+            ):
+                self.send_error(415)
+                return
             if self.command == "POST":
-                emit(raw, "in")
+                denied = emit(raw, "in")
+                if denied is not None:
+                    self.send_response_only(200)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(denied)))
+                    self.send_header("Connection", "close")
+                    self.end_headers()
+                    self.wfile.write(denied)
+                    return
             headers = {k: v for k, v in forwarded(self.headers) if k.lower() != "accept-encoding"}
             headers["Accept-Encoding"] = "identity"
             conn.connect()
@@ -154,6 +193,16 @@ class Relay(BaseHTTPRequestHandler):
             conn.request(self.command, url.path or "/", body=raw or None, headers=headers)
             with conn.getresponse() as response:
                 server.remember(response.headers)
+                if bridge and (
+                    300 <= response.status < 400
+                    or (
+                        response.status == 200
+                        and self.command == "POST"
+                        and response.headers.get_content_type()
+                        not in ("text/event-stream", "application/json")
+                    )
+                ):
+                    raise ValueError()
                 self.send_response_only(response.status)
                 for k, v in forwarded(response.headers):
                     self.send_header(k, v)
@@ -161,22 +210,30 @@ class Relay(BaseHTTPRequestHandler):
                 self.end_headers()
                 sent = True
                 kind = response.headers.get_content_type()
-                events = Events(emit) if kind == "text/event-stream" else None
+                guarded = bridge and self.command in ("POST", "GET") and response.status == 200
+                events = (
+                    Events(emit, self.wfile.write if guarded else None)
+                    if kind == "text/event-stream"
+                    else None
+                )
                 data = bytearray()
                 if response.status >= 400 and self.command == "POST":
                     log.failed = True
                 while chunk := response.read1(32768):
                     if events:
                         events.feed(chunk)
-                    elif self.command == "POST" and len(data) <= LIMIT:
+                    elif (self.command == "POST" or guarded) and len(data) <= LIMIT:
                         data.extend(chunk)
-                    self.wfile.write(chunk)
+                    if not bridge:
+                        self.wfile.write(chunk)
                     self.wfile.flush()
                 if response.length or (events and (events.data or events.buf.strip())):
                     log.failed = True
-                if data:
+                if data and (not bridge or guarded):
                     if kind == "application/json" and len(data) <= LIMIT:
-                        emit(bytes(data))
+                        checked = emit(bytes(data))
+                        if guarded:
+                            self.wfile.write(checked)
                     else:
                         log.failed = True
         except (OSError, ValueError, client.HTTPException):
@@ -224,12 +281,15 @@ def run(args):
         or url.port == 0
         or (url.scheme == "http" and url.hostname not in ("localhost", "127.0.0.1", "::1"))
     ):
-        raise ValueError(
-            "Use 127.0.0.1:PORT and HTTPS (HTTP only on loopback), without credentials or query"
-        )
+        raise ValueError("Use 127.0.0.1:PORT and HTTPS (HTTP only on loopback), without credentials or query")
     stop = threading.Event()
-    with capture(args.out, args.observe, "http") as log:
+    guarded = getattr(args, "guard", None)
+    if guarded:
+        from inspector.relay import session
+    with session(args, "http") if guarded else capture(args.out, args.observe, "http") as ctx:
+        log = ctx.log if guarded else ctx
         with Local((host, int(port)), Relay) as server:
+            server.bridge = ctx if guarded else None
             server.log, server.url, server.timeout = log, url, 0.2
             server.state_lock = threading.Lock()
             server.active, server.private, server.session = set(), frozenset(), None

@@ -1,5 +1,7 @@
 # Agent Authority Inspector · 2.0.0
 
+> Local development branch · [Python Guard G1–G2](docs/guard.md) supports SQLite transaction checks. [MCP Guard G3](docs/guard-mcp.md) checks the same policy before forwarding over stdio or Streamable HTTP. It cannot roll back a dispatched operation. The original release guide follows.
+
 **The agent wrote one authorized internal brief. A trigger queued an outbound notification. Should the new release get write access?**
 
 Check two tool runs against both policies. Compare the requests with independent snapshots and see where the evidence runs out. The CLI and reports use Chinese.

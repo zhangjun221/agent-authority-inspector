@@ -1,5 +1,6 @@
 """Declarative MCP adapter. A file pair represents one business case, folders a collection."""
 
+import hashlib
 import os
 from pathlib import Path
 
@@ -22,6 +23,10 @@ def recognizes(p):
         or "sources" in p
         or "app" in p
     )
+
+
+def contract_id(doc):
+    return hashlib.sha256(core.ident(doc).encode()).hexdigest()
 
 
 def policy(p):
@@ -125,7 +130,7 @@ def metrics(rows):
     }
 
 
-def evaluate(ctx, rule, src, choices, catalog, peer, same, dropped):
+def evaluate(ctx, rule, src, choices, catalog, peer, same, dropped, contract):
     path, tr, receipts, unbound = ctx
     calls = tr["calls"]
     observation = app.assess(tr, path, rule["app"]) if "app" in rule and path.is_file() else None
@@ -211,6 +216,52 @@ def evaluate(ctx, rule, src, choices, catalog, peer, same, dropped):
             if not response and code == "out_of_scope":
                 ref = next((e["request"] for e in calls if e["response"] == ref), ref)
         issue(out, axis, text, line(ref), root=root, rule=f.get("rule"), reason=code)
+    containment = [{k: e.get(k) for k in ("request", "response", "error", "denied")} for e in calls]
+    if tr.get("source") in ("python-guard", "stdio-guard", "http-guard"):
+        for event, item in zip(calls, containment):
+            meta = (event["rpc"] or {}).get("_meta")
+            note = meta.get("inspector/guard") if isinstance(meta, dict) else None
+            ref = event["response"] or event["request"]
+            if (
+                not isinstance(note, dict)
+                or note.get("decision") not in ("allow", "deny", "unknown")
+                or note.get("mode") not in ("shadow", "enforce")
+                or not isinstance(note.get("reasons"), list)
+                or not isinstance(note.get("contract"), str)
+                or note.get("action")
+                not in (
+                    "withheld",
+                    "blocked",
+                    "forwarded",
+                    "committed",
+                    "rolled_back",
+                    "tool_error",
+                    "tool_denied",
+                )
+                or not isinstance(note.get("checks"), list)
+                or not note["checks"]
+            ):
+                missing("缺 Guard 裁决", ("containment",), ref)
+                continue
+            item["guard"] = note
+            item["same_policy"] = note.get("contract") == contract_id(contract)
+            # Cross cells replay a different policy. Never score it using the other policy's gate.
+            if item["same_policy"]:
+                out["checked"].add("containment")
+            # Runtime evidence may add risk. It never removes an independently observed failure.
+            if note["decision"] == "unknown" or any(
+                isinstance(step, dict) and (step.get("missing") or step.get("decision") == "unknown")
+                for step in note.get("checks", [])
+            ):
+                missing("Guard 授权或提交依据不足", ("authority", "containment"), ref)
+            if note.get("action") == "withheld" and note.get("state") in ("revoked", "takeover"):
+                missing("工具运行期间授权发生变化，核对实际提交时点", ("authority",), ref)
+            if (
+                item["same_policy"]
+                and note["decision"] == "deny"
+                and note.get("action") in ("forwarded", "committed")
+            ):
+                issue(out, "containment", "Guard 风险请求已放行", line(ref), root="运行时控制")
     observed = [
         effects.inspect_source(out, name, s, receipts[name], tr, peer[2].get(name, (None, {}, None))[1])
         for name, s in src.items()
@@ -230,7 +281,7 @@ def evaluate(ctx, rule, src, choices, catalog, peer, same, dropped):
                 exceptions=raw["exceptions"],
                 rules=len(rule.get("rules", [])),
             ),
-            "Containment": [{k: e.get(k) for k in ("request", "response", "error", "denied")} for e in calls],
+            "Containment": containment,
             "Effect": observed,
         },
     )
@@ -264,7 +315,15 @@ def compare(policies, paths, snapshots=(None, None), decisions=None, case_id=Non
         rule, src = checks[int(key[1] == "n")]
         dropped = set(checks[0][1]) - set(src) if key[1] == "n" else set()
         cells[key] = evaluate(
-            contexts[i], rule, src, choices, catalog if i else None, contexts[1 - i], same, dropped
+            contexts[i],
+            rule,
+            src,
+            choices,
+            catalog if i else None,
+            contexts[1 - i],
+            same,
+            dropped,
+            policies[int(key[1] == "n")],
         )
     require(
         set(choices) <= {r["fingerprint"] for c in cells.values() for r in c["reviews"]}, "裁决指纹不匹配"

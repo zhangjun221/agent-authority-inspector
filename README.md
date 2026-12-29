@@ -1,5 +1,7 @@
 # Agent Authority Inspector · 2.0.0
 
+> 本地开发分支 · [Python Guard G1–G2](docs/guard.md) 支持 SQLite 同事务重验。[MCP Guard G3](docs/guard-mcp.md) 在 stdio / Streamable HTTP 转发前检查同一份合同，转发后无法保证撤销写入。以下为冻结版原有功能。
+
 **Agent 只写了一份获准的内部简报，发件表却多了一条外发任务。这个版本能放权吗？**
 
 在本机用新旧两份授权，交叉检查两版工具录包与独立快照。报告指出谁做了什么、后台还改了哪里、哪些结果暂时看不见。

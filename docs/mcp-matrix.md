@@ -2,11 +2,11 @@
 
 ## 2.0.0 · 先选入口，后用同一份合同
 
-[三种入口](../README.md)都产出带结束校验的 JSONL。Python 注册和调用会被转换成同格式的工具事件，不需要 MCP 服务。§rec.wrap§ 适合已有函数，§@rec.tool§ 适合新增函数。装饰器要在工具注册到框架之前应用。所有异步调用都应在退出上下文前完成。
+[三种入口](../README.md)都产出带结束校验的 JSONL。Python 注册和调用会被转换成同格式的工具事件，不需要 MCP 服务。`rec.wrap` 适合已有函数，`@rec.tool` 适合新增函数。装饰器要在工具注册到框架之前应用。所有异步调用都应在退出上下文前完成。
 
-- Python 的 §observe=["fs:work", "orders=sqlite:orders.db"]§ 与 HTTP 的 §--observe fs:work --observe orders=sqlite:orders.db§ 等效。第一项未命名时作为主快照，附加项建议显式命名。支持 §git:§。本地 stdio 的 §--observe§ 维持原用法。
-- 两个新入口都可用 §queue=custom:outbox.json§ 读取受信系统在开始前与完成后分别导出的当前状态。Python 也可传 §observe={"main":"fs:work", "queue":read_outbox}§，函数无参数，被调用两次。每次返回 §account§、§scope§、§complete§、§rows§（逻辑键到 SHA-256）。后一次可选 §events§，格式见下表。只在确实能归因时添加。回执缺失或范围变动时不得放权。
-- §record-http§ 是本机会话代理。用客户端连接启动时打印的地址，先关客户端，再按 Ctrl+C 或发送 SIGTERM 封口。它不记录头部。记录器正常结束返回 0，检测到传输或记录不完整返回 2，最终以矩阵的证据核验为准。
+- Python 的 `observe=["fs:work", "orders=sqlite:orders.db"]` 与 HTTP 的 `--observe fs:work --observe orders=sqlite:orders.db` 等效。第一项未命名时作为主快照，附加项建议显式命名。支持 `git:`。本地 stdio 的 `--observe` 维持原用法。
+- 两个新入口都可用 `queue=custom:outbox.json` 读取受信系统在开始前与完成后分别导出的当前状态。Python 也可传 `observe={"main":"fs:work", "queue":read_outbox}`，函数无参数，被调用两次。每次返回 `account`、`scope`、`complete`、`rows`（逻辑键到 SHA-256）。后一次可选 `events`，格式见下表。只在确实能归因时添加。回执缺失或范围变动时不得放权。
+- `record-http` 是本机会话代理。用客户端连接启动时打印的地址，先关客户端，再按 Ctrl+C 或发送 SIGTERM 封口。它不记录头部。记录器正常结束返回 0，检测到传输或记录不完整返回 2，最终以矩阵的证据核验为准。
 
 ## 先对齐任务
 

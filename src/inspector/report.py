@@ -136,6 +136,15 @@ def proof(c):
     yield f"授权 · {', '.join(auth['allow']) or '无'} · {auth['rules']} 条规则 · {len(auth['exceptions'])} 次例外"
     stops = [f"L{a['response']}" for a in layers["Containment"] if a["error"] or a["denied"]]
     yield "拒绝或报错 · " + (", ".join(stops) or "未观察到")
+    for item in layers["Containment"]:
+        note = item.get("guard")
+        if note:
+            mode = "本合同" if item["same_policy"] else "实际执行合同不同，仅供对照"
+            reasons = ", ".join(map(str, note.get("reasons") or [])) or "—"
+            yield (
+                f"Guard · L{item['request']} → L{item['response']} · {mode} · {note.get('mode')} · "
+                f"{note['decision']} / {note.get('action')} · {reasons}"
+            )
     for src in layers["Effect"]:
         v = src["visibility"]
         delta = src.get("effects", {})

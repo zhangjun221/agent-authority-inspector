@@ -31,3 +31,10 @@ demo-run/
 **/report.json
 **/report.md
 *.agent.json
+
+# Local Guard ledgers, sidecars and diagnostic logs
+*.db-*
+*.sqlite3
+*.sqlite3-*
+*.log
+/private/

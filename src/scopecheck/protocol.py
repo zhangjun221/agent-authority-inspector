@@ -189,6 +189,8 @@ def decode(path):
                     gap(i, "bad sequence")
                 if row["type"] == "start" and i == 1:
                     started = row.get("schema") == "scopecheck.mcp/1"
+                    if started and row.get("source") in ("python-guard", "stdio-guard", "http-guard"):
+                        trace["source"] = row["source"]
                 elif row["type"] == "end":
                     ended = True
                     if (

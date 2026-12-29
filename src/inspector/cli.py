@@ -16,6 +16,11 @@ def inputs(folder):
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="inspector", description="本地跨系统放权验收")
     sub = parser.add_subparsers(dest="command", required=True)
+    authority = sub.add_parser("authority", help="为受信应用签发任务、撤权或人工接管")
+    authority.add_argument("operation", choices=("issue", "revoke", "takeover"))
+    authority.add_argument("--authority-db", type=Path, required=True)
+    authority.add_argument("--task", required=True)
+    authority.add_argument("--contract", type=Path)
     init = sub.add_parser("init", help="从工具基线录包和快照生成待核准的授权草案")
     init.add_argument("trace", type=Path)
     init.add_argument("--out", type=Path, required=True)
@@ -38,6 +43,22 @@ def main(argv=None):
             p.add_argument("--decisions", type=Path, help="ScopeCheck 依据冲突裁决")
     args = parser.parse_args(argv)
     try:
+        if args.command == "authority":
+            from .authority import Authority
+
+            if args.operation == "issue":
+                if not args.contract:
+                    raise ValueError("签发需指定 --contract")
+                Authority.issue(args.authority_db, args.task, args.contract)
+                print("已签发，任务 ID 不能重复签发")
+            else:
+                if args.contract:
+                    raise ValueError("撤权与接管只使用已签发的任务 ID")
+                state = "revoked" if args.operation == "revoke" else "takeover"
+                if not Authority(args.authority_db, args.task).stop(state):
+                    raise ValueError("任务不存在或已停用")
+                print(state)
+            return 0
         if args.command == "init":
             mcp.draft(args.trace, args.out)
             print("已生成待核准合同", args.out)
