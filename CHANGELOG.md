@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.2.0.dev0 · Unreleased
+
+- Keep a callable SQLite authorizer through Guard's transaction cleanup on Python 3.10.
+- Use [Session](docs/session.md) for turn checks, handover, pending holds and minimal escalation requests. The host supplies task obligations and trusted read-only tool names.
+- Run [inspector lint](docs/lint.md) before issuing a contract. Check declared requirements, conflicts and optional recorded field shapes. No added runtime dependencies.
+
 ## 2.1.0rc1 · Inspector + Guard
 
 - Opt into [Python Guard](docs/guard.md) or [stdio / Streamable HTTP enforcement](docs/guard-mcp.md) with the existing policy. Recording alone remains passive.

@@ -1,9 +1,11 @@
-# Agent Authority Inspector · 2.1.0rc1
+# Agent Authority Inspector · 2.2.0.dev0
 
 **Use one policy to control tool calls and verify real effects.** Start with an offline replay. Enforcement is opt-in.
 
 | Layer | Guarantee and boundary |
 |---|---|
+| [Policy lint](docs/lint.md) | Check mandatory effects and field mappings before issue. `inspector lint POLICY --trace TRACE --strict` |
+| [Session](docs/session.md) | Recheck before inference and dispatch. Stop on takeover, pause writes during reconciliation and preserve independent work. `python examples/session_demo.py` |
 | [MCP Guard](docs/guard-mcp.md) | Checks stdio and Streamable HTTP requests before dispatch. A shared ledger holds uncertain quota until reconciliation. A dispatched write can still commit. |
 | [Python Guard](docs/guard.md) | Checks wrapped functions. A trusted SQLite adapter can commit or roll back authority and business writes together. |
 | [Inspector](docs/mcp-matrix.md) | Audits declared external effects and missing evidence with independent snapshots. It cannot undo operations. |

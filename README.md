@@ -1,9 +1,11 @@
-# Agent Authority Inspector · 2.1.0rc1
+# Agent Authority Inspector · 2.2.0.dev0
 
 **一份授权合同，同时用于运行时控权和事后独立验收。** 先离线复放，再按需启用 Guard。默认录包不拦截。
 
 | 入口 | 能保证什么 |
 |---|---|
+| [合同体检](docs/lint.md) | 签发前核对必达终态与录包字段。`inspector lint POLICY --trace TRACE --strict` |
+| [权限感知执行](docs/session.md) | 推理与调用前复查授权，接管停机，待核暂停写入，受阻后保留独立工作。`python examples/session_demo.py` |
 | [MCP Guard](docs/guard-mcp.md) | stdio / Streamable HTTP 转发前拦截。共享授权库可保留未决额度，可信对账后恢复。已经发出的请求仍可能落地。 |
 | [Python Guard](docs/guard.md) | 普通函数在调用前检查。可控 SQLite 写入支持授权和业务变更同一事务提交或回滚。 |
 | [Inspector](docs/mcp-matrix.md) | 基于独立快照重判真实效果，标出后台多写、误停与证据缺口。无法撤销已经发生的操作。 |

@@ -129,6 +129,7 @@ class LiveLoop(unittest.TestCase):
         self.pay()
         h = self.auth.holds()[0]
         self.auth.reconcile(h.ticket, lambda r: Receipt(r.ticket, "applied", "proof", True, True))
+        self.assertEqual(s.briefing()["remaining"]["pay"], 0)
         new = Session(self.bridge, obligations=["pay", "note"])
         self.assertEqual(new.active_tools(), ("note",))
         self.auth.stop()
