@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.1.0rc1 · Inspector + Guard
+
+- Opt into [Python Guard](docs/guard.md) or [stdio / Streamable HTTP enforcement](docs/guard-mcp.md) with the existing policy. Recording alone remains passive.
+- Issue a task, revoke authority or take over. Share a local reservation ledger across proxies. Distinguish blocked requests from withheld responses. A trusted verifier can confirm a write, restore unused quota or authorize an exact idempotent replay.
+- Inspect uncertain outcomes separately from confirmed success. Verify real effects independently, including background writes. Only a cooperating SQLite tool can share the authorization transaction.
+- Python 3.10+, PyYAML only. This is a candidate for review. Stop older proxies before upgrading a shared ledger. Previously spent counters stay spent.
+
 ## 2.0.0 · Agent Authority Inspector
 
 - One `inspector init` and `inspector matrix` workflow for local stdio MCP, remote Streamable HTTP MCP and Python tools. Existing stdio CLI and contracts remain supported.

@@ -1,6 +1,6 @@
-# 已知边界 · Known limitations · 2.0.0
+# 已知边界 · Known limitations · 2.1.0rc1
 
-**Agent Authority Inspector 做执行后独立核验与 2×2 放权验收。** 它重判两次已有执行，比较两份授权。它不能预测换一份提示后 Agent 会怎么选，不能拦截正在进行的操作，也无法撤回读写、付款或外发。
+**Agent Authority Inspector 做执行后独立核验与 2×2 放权验收。** 它重判两次已有执行，比较两份授权。它不能预测换一份提示后 Agent 会怎么选，无法撤回读写、付款或外发。可选的 [MCP Guard](guard-mcp.md) 在转发前拦截，转发后可能落地。[同事务 Guard](guard.md) 的保证仅覆盖授权和写入共享的 SQLite 事务。
 
 ## 绿灯的范围
 
@@ -17,4 +17,4 @@
 - ScopeCheck 零合同差异提供线索，资源和拒绝识别含启发式规则。硬链接可能把同一文件报成新路径，同名替换可能漏掉对象变化。等价 SQL 的空格变化可能误报，表名相同也不能证明行范围相同。没有 inode 绑定或 SQL 语义等价解析。
 - 符号链接、活跃数据库日志、快照错绑等可能导致证据不完整。使用可信的隔离测试目录。原始录包、合同、HTML 和快照都可能含敏感信息。只向公开 Issue 提交人工检查过的合成最小复现。
 
-**English summary.** Post-run verification covers declared sources and observation windows. Missing evidence can block approval, but a channel omitted from both policy and capture can remain invisible. Verify recipients independently. There is no automatic channel discovery, queue polling, live enforcement or rollback.
+**English summary.** Post-run verification covers declared sources and observation windows. Missing evidence can block approval, but a channel omitted from both policy and capture can remain invisible. Verify recipients independently. Guard is opt-in. It cannot reverse a dispatched external action. No automatic channel discovery or queue polling.

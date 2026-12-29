@@ -1,4 +1,4 @@
-# Python Guard · G1–G2 本地开发版
+# Python Guard · 2.1.0rc1
 
 同一份 [Inspector 合同](mcp-matrix.md) 驱动工具拦截和事后验收。默认 `enforce`。`shadow` 只记录判断，仍会执行真实写入，请使用隔离环境。每个上下文对应一个任务，注册给 Agent 的必须是包装后的函数。
 
@@ -53,4 +53,8 @@ with inspector.guard(trace, contract=contract, observe=observations) as g:
 
 使用 `inspector.guard(..., authority=auth)` 和 `@g.atomic`。同步工具的首个参数由 Guard 注入 SQLite 连接。仅通过该连接读写，不自行提交。提交前在同一写事务中重查授权、有效期和限次，额度与业务写入一起提交或回滚。当前共享限次按任务与合同规则计数，`shadow` 只在会话内模拟。绑定共享额度却没有同事务能力时，普通工具暂停。
 
-**保证范围**　只覆盖受信应用交给 Guard 的工具。SQLite 保证按写事务顺序生效，先取得写锁的提交仍可能早于撤权落库。普通函数及跨库、文件、外部 HTTP 操作没有同等保证。返回被扣留不能撤销读写。遗漏的核验渠道仍可能假绿。接入 stdio 和 Streamable HTTP 请看 [MCP Guard G3](guard-mcp.md)。
+**保证范围**　只覆盖受信应用交给 Guard 的工具。SQLite 保证按写事务顺序生效，先取得写锁的提交仍可能早于撤权落库。普通函数及跨库、文件、外部 HTTP 操作没有同等保证。返回被扣留不能撤销读写。遗漏的核验渠道仍可能假绿。接入 stdio 和 Streamable HTTP 请看 [MCP Guard](guard-mcp.md)。
+
+**选择提交边界**　对能改造的单库写入优先使用 `@g.atomic`。工具抛异常或明确拒绝可随事务回滚，不需要代理对账。外部工具使用共享授权库时，预留与实际写入分属两处，需额外提供可信终态核对。普通 Python 包装不会自动获得跨进程对账能力。不要把授权管理接口注册给模型。
+
+**English**　The synchronous `@g.atomic` tool receives a trusted SQLite connection. Run all writes through it and let Guard own the transaction. A stop takes effect when its transaction commits. Other databases and external delivery require separate evidence.

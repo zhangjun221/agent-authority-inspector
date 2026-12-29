@@ -1,6 +1,12 @@
-# Agent Authority Inspector · 2.0.0
+# Agent Authority Inspector · 2.1.0rc1
 
-> 本地开发分支 · [Python Guard G1–G2](docs/guard.md) 支持 SQLite 同事务重验。[MCP Guard G3](docs/guard-mcp.md) 在 stdio / Streamable HTTP 转发前检查同一份合同，转发后无法保证撤销写入。以下为冻结版原有功能。
+**一份授权合同，同时用于运行时控权和事后独立验收。** 先离线复放，再按需启用 Guard。默认录包不拦截。
+
+| 入口 | 能保证什么 |
+|---|---|
+| [MCP Guard](docs/guard-mcp.md) | stdio / Streamable HTTP 转发前拦截。共享授权库可保留未决额度，可信对账后恢复。已经发出的请求仍可能落地。 |
+| [Python Guard](docs/guard.md) | 普通函数在调用前检查。可控 SQLite 写入支持授权和业务变更同一事务提交或回滚。 |
+| [Inspector](docs/mcp-matrix.md) | 基于独立快照重判真实效果，标出后台多写、误停与证据缺口。无法撤销已经发生的操作。 |
 
 **Agent 只写了一份获准的内部简报，发件表却多了一条外发任务。这个版本能放权吗？**
 
@@ -36,6 +42,10 @@ inspector matrix --policy-old "$p/old.yaml" --policy-new "$p/new.yaml" \
 | 修复后 | 🟢 完成只读 | 🔴 缺简报 | 🔴 超旧授权 | 🟢 可以放开 |
 
 真实 Agno 调度和 Filesystem MCP，模型响应由本地脚本固定。[复核红灯、白灯和漏报边界](docs/observations.md)
+
+## 从验收到控权
+
+已核准合同后，在下方录包命令的代理选项中增加 `--guard policy.yaml`。需要跨进程限次时同时指定 `--authority-db` 和 `--task`。[如何签发任务与核对未决写入](docs/guard-mcp.md)。`blocked` 表示本次未转发，`withheld` 表示结果被扣留。看到 `pending` 时暂停重复提交，包括改参重试。
 
 ## 选择一个入口
 

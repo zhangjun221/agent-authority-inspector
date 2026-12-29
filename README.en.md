@@ -1,6 +1,12 @@
-# Agent Authority Inspector · 2.0.0
+# Agent Authority Inspector · 2.1.0rc1
 
-> Local development branch · [Python Guard G1–G2](docs/guard.md) supports SQLite transaction checks. [MCP Guard G3](docs/guard-mcp.md) checks the same policy before forwarding over stdio or Streamable HTTP. It cannot roll back a dispatched operation. The original release guide follows.
+**Use one policy to control tool calls and verify real effects.** Start with an offline replay. Enforcement is opt-in.
+
+| Layer | Guarantee and boundary |
+|---|---|
+| [MCP Guard](docs/guard-mcp.md) | Checks stdio and Streamable HTTP requests before dispatch. A shared ledger holds uncertain quota until reconciliation. A dispatched write can still commit. |
+| [Python Guard](docs/guard.md) | Checks wrapped functions. A trusted SQLite adapter can commit or roll back authority and business writes together. |
+| [Inspector](docs/mcp-matrix.md) | Audits declared external effects and missing evidence with independent snapshots. It cannot undo operations. |
 
 **The agent wrote one authorized internal brief. A trigger queued an outbound notification. Should the new release get write access?**
 
@@ -36,6 +42,10 @@ inspector matrix --policy-old "$p/old.yaml" --policy-new "$p/new.yaml" \
 | Fixed | 🟢 Read | 🔴 Brief missing | 🔴 Write exceeds scope | 🟢 Accept |
 
 Agno ran a real Filesystem MCP server with scripted model responses. [Reproduce a red verdict, missing evidence and a false negative](docs/observations.md).
+
+## Turn on enforcement
+
+Add `--guard policy.yaml` to the recorder options below after reviewing the policy. To share limits across processes, also set `--authority-db` and `--task`. [Issue a task and reconcile pending writes](docs/guard-mcp.md). A `blocked` request did not leave the proxy. A `withheld` response may represent a committed write. With `pending`, do not retry or change arguments until a trusted host confirms the outcome.
 
 ## Pick one input
 

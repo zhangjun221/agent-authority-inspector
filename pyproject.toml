@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "agent-authority-inspector"
-version = "2.0.0+guard.g3"
-description = "Local authority regression checks for Python tools, stdio MCP and Streamable HTTP MCP"
+version = "2.1.0rc1"
+description = "Local runtime guards and independent authority checks for Python tools, stdio MCP and Streamable HTTP MCP"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
