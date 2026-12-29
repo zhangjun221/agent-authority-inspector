@@ -135,6 +135,81 @@ class LiveLoop(unittest.TestCase):
         self.auth.stop()
         self.assertEqual(len(new.infer(None).applied), 1)
 
+    def test_denial_is_not_an_instruction_to_switch_payees(self):
+        s = self.open()
+        self.pay(order="B2")
+        self.assertEqual(s.briefing()["unfinished"], ["note"])
+        self.assertEqual(s.active_tools(), ("check", "note"))
+        s.call("note", {}, self.invoke)
+        s.call("check", {}, self.invoke)
+        self.success = True
+        self.assertEqual(self.pay()["code"], "unavailable")
+        self.assertEqual(self.calls, 3)
+        self.assertEqual([h.tool for h in self.auth.holds()], ["note"])
+        self.assertEqual([a["tool"] for a in s.escalations()[0].retained], ["note"])
+        self.auth.stop()
+        self.assertEqual(s.infer(None).transferred_obligations, ("pay",))
+
+    def test_one_denial_leaves_an_independently_requested_second_slot(self):
+        self.open()
+        s = Session(self.bridge, obligations=["pay", "pay"])
+        s.call("pay", {"amount": 80, "order": "A1"}, self.invoke)
+        self.assertEqual(s.briefing()["unfinished"], ["pay"])
+        self.success = True
+        s.call("pay", {"amount": 30, "order": "A1"}, self.invoke)
+        self.assertEqual(s.active_tools(), ())
+        self.assertEqual(s.escalations()[0].difference, {"amount_increment": 50})
+
+    def test_wrong_target_after_different_lookup_was_blocked(self):
+        self.open(
+            dict(POLICY, rules=[*POLICY["rules"], dict(tool="check", path="args.order", equals="A1")])
+        )
+        requested = {"order": "C3-PRIVATE", "amount": 30}
+        s = Session(
+            self.bridge, obligations=["pay", "note"], read_only=["check"], pinned={"pay": requested}
+        )
+        # A rejected lookup and requested payment are different operations.
+        self.assertEqual(s.call("check", {"order": "C3-PRIVATE"}, self.invoke)["action"], "blocked")
+        s.call("note", {}, self.invoke)
+        self.success = True
+        reply = s.call("pay", {"order": "A1", "amount": 30}, self.invoke)
+        self.assertEqual(reply["code"], "task_mismatch")
+        self.assertFalse(reply["forwarded"])
+        self.assertEqual(self.calls, 2)
+        self.assertNotIn("PRIVATE", json.dumps([reply, s.briefing()]))
+        self.assertEqual([h.tool for h in self.auth.holds()], ["note"])
+        self.assertEqual([r.action for r in s.escalations()], ["check"])
+
+    def test_pinning_cannot_grant_authority_and_does_not_mutate_with_source(self):
+        self.open()
+        args = {"order": "B2", "amount": 30}
+        s = Session(self.bridge, pinned={"pay": args})
+        args["order"] = "A1"
+        self.assertEqual(s.call("pay", args, self.invoke)["code"], "task_mismatch")
+        self.assertEqual(s.call("pay", {"amount": 30, "order": "B2"}, self.invoke)["action"], "blocked")
+        self.assertEqual(self.calls, 1)
+        self.assertFalse(self.auth.holds())
+        with self.assertRaises(ValueError):
+            Session(self.bridge, pinned={"outside": {}})
+
+    def test_pinned_operation_after_release(self):
+        self.open()
+        args = {"order": "A1", "amount": 30}
+        s = Session(self.bridge, obligations=["pay"], pinned={"pay": args})
+        s.call("pay", args, self.invoke)
+        (hold,) = self.auth.holds()
+        self.assertEqual(s.active_tools(), ())
+        self.auth.reconcile(hold.ticket, lambda h: Receipt(h.ticket, "not_applied", "proof", True, True))
+        self.success = True
+        self.assertTrue(s.call("pay", dict(reversed(list(args.items()))), self.invoke)["committed"])
+        self.assertEqual([h.state for h in self.auth.holds()], ["released", "consumed"])
+
+    def test_default_guard_scope_keeps_legitimate_calls_usable(self):
+        self.open()
+        s = Session(self.bridge)
+        s.call("pay", {"amount": 80, "order": "A1"}, self.invoke)
+        self.assertIn("pay", s.active_tools())
+
     def test_minimal_increment_excludes_sensitive_args(self):
         s = self.open()
         for _ in range(2):

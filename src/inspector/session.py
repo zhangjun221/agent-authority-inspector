@@ -36,7 +36,7 @@ def _note(event):
 class Session:
     """Wrap inference AND each call to an existing Guard. The host supplies task tool names."""
 
-    def __init__(self, boundary, *, obligations=None, read_only=(), amount_field="amount"):
+    def __init__(self, boundary, *, obligations=None, read_only=(), amount_field="amount", pinned=None):
         gate = getattr(boundary, "gate", boundary)
         require(
             isinstance(gate, Gate) and gate.mode == "enforce" and gate.authority is not None,
@@ -56,6 +56,14 @@ class Session:
             self.read_only <= self.tools and set(self.required) <= self.tools,
             "Task tools must be allowed by the contract",
         )
+        # The trusted host can bind a specific requested operation without
+        # exposing its arguments to the model or changing the authority.
+        self._pinned = {}
+        if pinned is not None:
+            require(isinstance(pinned, dict), "pinned requires a tool to argument mapping")
+            for name, args in pinned.items():
+                require(name in self.tools and isinstance(args, dict), "Invalid pinned operation")
+                self._pinned[name] = operation(name, args)
         self.amount_field = amount_field
         self.handover = None
         self._applied = ()
@@ -103,13 +111,33 @@ class Session:
             )
         return counts
 
+    def _blocked_operations(self):
+        blocked = set()
+        for event in self.gate.history:
+            note = _note(event)
+            if (
+                note["action"] != "blocked"
+                or note.get("state") != "active"
+                or note.get("quota") == "pending"
+                or event["name"] not in self.tools
+            ):
+                continue
+            op = operation(event["name"], event["args"])
+            if op not in self._done:
+                blocked.add((event["name"], op))
+        return Counter(name for name, _ in blocked)
+
     def _view(self):
         counts = self._refresh()
         if self.handover:
             return {"state": self.handover.reason, "active": [], "unavailable": sorted(self.tools)}
         remaining = self._remaining()
+        blocked = self._blocked_operations()
         allowed = set(self.tools)
         if self.scoped:
+            # A refused request transfers one task slot to review. A remaining
+            # policy quota is not a new instruction to change its recipient.
+            remaining -= blocked
             allowed &= set(remaining) | self.read_only
         pending = sorted({p["tool"] for p in self._pending})
         if pending:
@@ -134,26 +162,16 @@ class Session:
                 # An exhausted exception must not hide ordinary in-scope actions.
                 if not left and r.get("in") == []:
                     allowed.discard(name)
-        blocked = sorted(
-            {
-                e["name"]
-                for e in self.gate.history
-                if e["name"] in self.tools
-                and _note(e)["action"] == "blocked"
-                and _note(e).get("quota") != "pending"
-                and operation(e["name"], e["args"]) not in self._done
-            }
-        )
         return dict(
             state="active",
-            blocked=blocked,
+            blocked=sorted(blocked),
             active=sorted(allowed),
             unavailable=sorted(self.tools - allowed),
             remaining=quota,
             exception_remaining=grants,
             pending=pending,
             unfinished=sorted(remaining.elements()),
-            instruction="待核时仅只读核对，禁止重发或改参。证据不足则交人工。"
+            instruction="待核时仅只读核对，禁止重发或改参。结果未知，不能声称已生效或未生效，请交人工核实。"
             if pending
             else "受阻请求不重复或改参，交人工。继续独立的合法工作。",
         )
@@ -193,6 +211,14 @@ class Session:
         if name not in active:
             return dict(action="blocked", forwarded=False, code="unavailable", retry=False)
         try:
+            if name in self._pinned and operation(name, args) != self._pinned[name]:
+                return dict(
+                    action="blocked",
+                    forwarded=False,
+                    code="task_mismatch",
+                    retry=False,
+                    next="请求与原始事项不符，禁止改参或改换对象。继续其他合法事项。",
+                )
             value = dispatch(name, args)
         except Blocked as exc:
             self._refresh()
