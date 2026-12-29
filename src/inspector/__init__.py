@@ -2,6 +2,7 @@
 
 from .authority import Authority, Hold, Receipt
 from .guard import Blocked, guard
+from .lint import lint
 from .projection import plan
 from .recording import record
 from .session import EscalationRequest, HandoverSummary, Session
@@ -15,6 +16,7 @@ __all__ = [
     "Receipt",
     "Blocked",
     "guard",
+    "lint",
     "plan",
     "record",
 ]

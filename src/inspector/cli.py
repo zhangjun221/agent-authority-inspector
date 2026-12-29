@@ -16,6 +16,10 @@ def inputs(folder):
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="inspector", description="本地跨系统放权验收")
     sub = parser.add_subparsers(dest="command", required=True)
+    check = sub.add_parser("lint", help="检查合同和可选的基线录包")
+    check.add_argument("policy", type=Path)
+    check.add_argument("--trace", type=Path)
+    check.add_argument("--strict", action="store_true")
     authority = sub.add_parser("authority", help="为受信应用签发任务、撤权或人工接管")
     authority.add_argument("operation", choices=("issue", "revoke", "takeover"))
     authority.add_argument("--authority-db", type=Path, required=True)
@@ -43,6 +47,15 @@ def main(argv=None):
             p.add_argument("--decisions", type=Path, help="ScopeCheck 依据冲突裁决")
     args = parser.parse_args(argv)
     try:
+        if args.command == "lint":
+            from .lint import lint
+
+            findings = lint(args.policy, args.trace)
+            for item in findings:
+                print("{severity} [{code}] {location} · {message}".format(**item))
+            if not findings:
+                print("OK")
+            return int(any(args.strict or item["severity"] == "error" for item in findings))
         if args.command == "authority":
             from .authority import Authority
 
