@@ -121,17 +121,27 @@ class Authority:
         ).rowcount
         require(changed == 1, "提交时授权已变化")
 
+    def _holds(self, db):
+        return [
+            Hold(*r)
+            for r in db.execute(
+                """SELECT ticket,task,tool,operation,keyed,state,created_ns FROM inspector_holds
+                   WHERE task=? ORDER BY created_ns,rowid""",
+                (self.task,),
+            )
+        ]
+
     def holds(self):
         """List durable reservations for a trusted host, including terminal decisions."""
         with closing(self.connect()) as db:
-            return [
-                Hold(*r)
-                for r in db.execute(
-                    """SELECT ticket,task,tool,operation,keyed,state,created_ns FROM inspector_holds
-                   WHERE task=? ORDER BY created_ns,rowid""",
-                    (self.task,),
-                )
-            ]
+            return self._holds(db)
+
+    def snapshot(self, digest):
+        """One read view. Never hold the transaction across tool or model calls."""
+        with closing(self.connect()) as db:
+            db.execute("BEGIN")
+            delegation = self.read(db, digest)
+            return (*delegation, self._holds(db))
 
     def barrier(self, db, event, proxy, claims):
         row = db.execute(
