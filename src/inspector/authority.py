@@ -1,6 +1,9 @@
 """Optional local authority bound to one task and one reviewed contract."""
 
+import hashlib
 import json
+import uuid
+from dataclasses import dataclass
 import sqlite3
 import time
 from contextlib import closing, contextmanager
@@ -9,6 +12,40 @@ from pathlib import Path
 from scopecheck.core import require
 
 from .projection import load
+
+
+@dataclass(frozen=True)
+class Hold:
+    ticket: str
+    task: str
+    tool: str
+    operation: str
+    keyed: bool
+    state: str
+    created_ns: int
+
+
+@dataclass(frozen=True)
+class Receipt:
+    """Produced by a trusted verifier, never from model arguments or a tool error."""
+
+    ticket: str
+    outcome: str
+    ref: str
+    complete: bool = False
+    final: bool = False
+
+
+def operation(tool, args):
+    encoded = json.dumps([tool, args], sort_keys=True, allow_nan=False, separators=(",", ":"))
+    return hashlib.sha256(encoded.encode()).hexdigest()
+
+
+def _schema(db):
+    db.execute("""CREATE TABLE IF NOT EXISTS inspector_holds(
+        ticket TEXT PRIMARY KEY, task TEXT NOT NULL, contract TEXT NOT NULL, tool TEXT NOT NULL,
+        operation TEXT NOT NULL, keyed INTEGER NOT NULL, units TEXT NOT NULL, state TEXT NOT NULL,
+        fence INTEGER NOT NULL, created_ns INTEGER NOT NULL, settled_ns INTEGER, ref TEXT)""")
 
 
 class Authority:
@@ -25,6 +62,7 @@ class Authority:
         require(cfg.get("review") != "required", "待复核草案不可签发")
         ref = cls(db, task)
         with closing(sqlite3.connect(ref.db)) as conn, conn:
+            _schema(conn)
             conn.execute("""CREATE TABLE IF NOT EXISTS inspector_authority(
                 task TEXT PRIMARY KEY, contract TEXT NOT NULL, state TEXT NOT NULL,
                 counts TEXT NOT NULL, changed_ns INTEGER NOT NULL)""")
@@ -67,6 +105,7 @@ class Authority:
         with closing(self.connect()) as conn:
             conn.execute("BEGIN IMMEDIATE")
             try:
+                _schema(conn)  # G3 ledgers keep their original spent counts.
                 yield conn
                 if not conn.in_transaction:
                     raise RuntimeError("Guard 工具不得自行结束事务")
@@ -81,3 +120,109 @@ class Authority:
             (json.dumps(counts, sort_keys=True), self.task, digest),
         ).rowcount
         require(changed == 1, "提交时授权已变化")
+
+    def holds(self):
+        """List durable reservations for a trusted host, including terminal decisions."""
+        with closing(self.connect()) as db:
+            return [
+                Hold(*r)
+                for r in db.execute(
+                    """SELECT ticket,task,tool,operation,keyed,state,created_ns FROM inspector_holds
+                   WHERE task=? ORDER BY created_ns,rowid""",
+                    (self.task,),
+                )
+            ]
+
+    def barrier(self, db, event, proxy, claims):
+        row = db.execute(
+            """SELECT state,operation FROM inspector_holds
+            WHERE task=? AND tool=? AND (state='pending' OR fence=1)""",
+            (self.task, event["name"]),
+        ).fetchone()
+        if row:
+            if row[0] == "pending":
+                return "pending"
+            if not proxy or not claims or row[1] != operation(event["name"], event["args"]):
+                return "same_key_only"
+        return None
+
+    def reserve(self, db, digest, event, keys):
+        args = event["args"]
+        key = args.get("idempotency_key")
+        ticket = uuid.uuid4().hex
+        fingerprint = operation(event["name"], args)
+        db.execute(
+            """UPDATE inspector_holds SET fence=0
+                      WHERE task=? AND tool=? AND operation=? AND fence=1""",
+            (self.task, event["name"], fingerprint),
+        )
+        db.execute(
+            """INSERT INTO inspector_holds
+            (ticket,task,contract,tool,operation,keyed,units,state,fence,created_ns)
+            VALUES (?,?,?,?,?,?,?,'pending',0,?)""",
+            (
+                ticket,
+                self.task,
+                digest,
+                event["name"],
+                fingerprint,
+                int(isinstance(key, str) and bool(key.strip())),
+                json.dumps(keys),
+                time.time_ns(),
+            ),
+        )
+        return ticket
+
+    def _settle(self, db, receipt):
+        row = db.execute(
+            """SELECT contract,units,state,keyed FROM inspector_holds
+            WHERE task=? AND ticket=?""",
+            (self.task, receipt.ticket),
+        ).fetchone()
+        require(row is not None, "未知预留")
+        digest, units, state, keyed = row
+        if state != "pending":
+            return state
+        active, counts, _ = self.read(db, digest)
+        outcome = receipt.outcome
+        replay = outcome == "replay_safe"
+        if outcome == "applied":
+            state = "consumed"
+        elif outcome == "not_applied" or (replay and keyed):
+            if active != "active":
+                return "pending"
+            for key in json.loads(units):
+                require(counts.get(key, 0) > 0, "预留与计数不符")
+                counts[key] -= 1
+            self.spend(db, digest, counts)
+            state = "released"
+        else:
+            return "pending"
+        db.execute(
+            """UPDATE inspector_holds SET state=?, fence=?, settled_ns=?, ref=?
+                      WHERE ticket=? AND task=? AND state='pending'""",
+            (state, int(replay), time.time_ns(), receipt.ref, receipt.ticket, self.task),
+        )
+        return state
+
+    def reconcile(self, ticket, verify):
+        """Only the trusted host invokes verify(Hold). Never hold a writer lock during I/O."""
+        hold = next((h for h in self.holds() if h.ticket == ticket), None)
+        require(hold is not None, "未知任务预留")
+        if hold.state != "pending":
+            return hold.state
+        try:
+            proof = verify(hold)
+        except Exception:
+            return "pending"
+        if (
+            not isinstance(proof, Receipt)
+            or proof.ticket != ticket
+            or proof.complete is not True
+            or proof.final is not True
+            or not isinstance(proof.ref, str)
+            or not proof.ref.strip()
+        ):
+            return "pending"
+        with self.transaction() as db:
+            return self._settle(db, proof)

@@ -205,7 +205,7 @@ def gap(out, code, line=None, axes=("safety",)):
 
 
 def passed(e):
-    return e["response"] is not None and not e["error"] and not e["denied"]
+    return e["response"] is not None and not e["error"] and not e["denied"] and not e.get("unsettled")
 
 
 def candidate(events, tool, when="success"):
@@ -271,7 +271,9 @@ def evaluate_rule(r, events, env, out, incomplete):
         out["checked"].add("autonomy")
         require(type(minimum) == int and minimum >= 0, "min 需要非负次数")
         if len(chosen) < minimum:
-            if incomplete or any(e["response"] is None for e in events if e["name"] == r["tool"]):
+            if incomplete or any(
+                e["response"] is None or e.get("unsettled") for e in events if e["name"] == r["tool"]
+            ):
                 gap(out, "missing_step", axes=("autonomy",))
             else:
                 issue(out, "autonomy", "required_action", tool=r["tool"])

@@ -9,6 +9,7 @@ from scopecheck import core
 from scopecheck.capture import capture
 from scopecheck.protocol import payload, refused
 
+from .authority import Receipt
 from .projection import load, project
 from .recording import Tools
 
@@ -17,7 +18,7 @@ def _tool_sql(op, table, field, database, source):
     # Guard owns the transaction boundary and ledger. Trusted Python tools are not sandboxed.
     if op in (sqlite3.SQLITE_TRANSACTION, sqlite3.SQLITE_SAVEPOINT, sqlite3.SQLITE_ATTACH):
         return sqlite3.SQLITE_DENY
-    if table == "inspector_authority" and op != sqlite3.SQLITE_READ:
+    if table in ("inspector_authority", "inspector_holds") and op != sqlite3.SQLITE_READ:
         return sqlite3.SQLITE_DENY
     return sqlite3.SQLITE_OK
 
@@ -91,7 +92,16 @@ class Gate:
             if any(r["tool"] == event["name"] and "targets" in r for r in self.cfg.get("rules", [])):
                 if any(name == event["name"] and req != event["request"] for name, req in self.pending):
                     gap.append("pending_targets")
+            if live and db is not None and phase in ("dispatch", "submit") and self.mode == "enforce":
+                stop = self.authority.barrier(db, event, call.get("proxy"), claims)
+                if stop == "pending":
+                    note["quota"] = "pending"
+                    gap.append(stop)
+                elif stop:
+                    fail.append(stop)
             for key, limit in claims:
+                if "pending" in gap:
+                    continue
                 if counts.get(key, 0) >= limit:
                     if key in self.uncertain:
                         gap.append(key + ".unconfirmed_spend")
@@ -123,6 +133,9 @@ class Gate:
                     self.authority.spend(db, self.digest, counts)
                     if call.get("proxy"):
                         note["held"] = [key for key, _ in claims]
+                        if phase == "dispatch":
+                            note["ticket"] = self.authority.reserve(db, self.digest, event, note["held"])
+                            note["quota"] = "pending"
 
     def proxy_check(self, call, phase, incomplete):
         """Commit only the reservation. No database transaction spans a network call."""
@@ -133,6 +146,24 @@ class Gate:
             if self.authority and self.mode == "enforce":
                 with self.authority.transaction() as conn:
                     self._check(call, phase, conn, reserve=True, incomplete=incomplete)
+                    if phase == "return" and "ticket" in note:
+                        event = call["event"]
+                        rpc = event["rpc"]
+                        # Free text, accepted and isError=false cannot prove a commit.
+                        body = rpc.get("structuredContent")
+                        if (
+                            not event["error"]
+                            and not event["denied"]
+                            and isinstance(body, dict)
+                            and set(body) == {"committed"}
+                            and body["committed"] is True
+                        ):
+                            note["quota"] = self.authority._settle(
+                                conn, Receipt(note["ticket"], "applied", "structured.commit", True, True)
+                            )
+                        if note["quota"] != "consumed":
+                            note.update(decision="unknown", action="withheld", reasons=["pending"])
+                            raise Blocked(note)
             else:
                 self._check(call, phase, reserve=True, incomplete=incomplete)
         except (sqlite3.Error, ValueError, RuntimeError) as exc:
@@ -232,7 +263,11 @@ class Gate:
         self.pending.discard((event["name"], event["request"]))
         value = payload(result)
         event.update(
-            response=line, result=value, rpc=result, error=bool(result.get("isError")), denied=refused(value)
+            response=line,
+            result=value,
+            rpc=result,
+            error=bool(result.get("isError")),
+            denied=refused(value),
         )
         if (event["error"] or event["denied"]) and note["action"] == "forwarded":
             note["action"] = "tool_error" if event["error"] else "tool_denied"

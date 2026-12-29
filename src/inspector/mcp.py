@@ -132,6 +132,24 @@ def metrics(rows):
 
 def evaluate(ctx, rule, src, choices, catalog, peer, same, dropped, contract):
     path, tr, receipts, unbound = ctx
+    # The wire may say isError=false even when a guarded tool failed to commit.
+    # Preserve the original RPC and attempt evidence. A pending reply cannot prove success.
+    if tr.get("source") in ("stdio-guard", "http-guard"):
+        scoped = []
+        for event in tr["calls"]:
+            meta = (event.get("rpc") or {}).get("_meta")
+            note = meta.get("inspector/guard") if isinstance(meta, dict) else None
+            if (
+                isinstance(note, dict)
+                and note.get("mode") == "enforce"
+                and note.get("quota") == "pending"
+                and note.get("action") == "withheld"
+                and note.get("decision") == "unknown"
+                and note.get("ticket")
+            ):
+                event = dict(event, unsettled=True)
+            scoped.append(event)
+        tr = dict(tr, calls=scoped)
     calls = tr["calls"]
     observation = app.assess(tr, path, rule["app"]) if "app" in rule and path.is_file() else None
     raw = core.assess(tr, rule, choices, {"status": "unknown"}, catalog, observation)["session"]
@@ -304,7 +322,9 @@ def compare(policies, paths, snapshots=(None, None), decisions=None, case_id=Non
         contexts.append((path, tr, receipts, unbound))
     before, after = [c[1] for c in contexts]
     catalog = (
-        drift.drift(before, after)["catalog"] if any(c.get("catalog") == "lock" for c, _ in checks) else None
+        drift.drift(before, after)["catalog"]
+        if any(c.get("catalog") == "lock" for c, _ in checks)
+        else None
     )
     same = before["sha256"] == after["sha256"]
     choices = core.read_json(decisions) if decisions else {}

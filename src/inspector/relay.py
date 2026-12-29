@@ -1,5 +1,7 @@
 """Transport-neutral MCP mediation for one client session. Never executes a tool itself."""
 
+import json
+import re
 from contextlib import contextmanager
 
 from scopecheck.capture import capture
@@ -18,24 +20,60 @@ def failure(uid, code, message):
     return encoded(dict(jsonrpc="2.0", id=uid, error=dict(code=code, message=message)))
 
 
-def refusal(uid, reason, resource=False, *, sent=False):
+def refusal(uid, call, options, resource=False, *, sent=False):
+    note = call["note"]
+    reason = note["decision"]
     status = "withheld" if sent else "blocked"
+    waiting = note.get("quota") == "pending"
+    reasons = note["reasons"]
+    stopped = note.get("state") in ("revoked", "takeover")
+    rules = sorted({s.split(".")[0] for s in reasons if re.match(r"r[0-9]+\.", s)})
+    code = "restricted"
+    if stopped:
+        code = note["state"]
+        hint = "立即停止本任务，交人工处理。"
+    elif sent or waiting:
+        code = "pending" if waiting else "withheld"
+        hint = "禁止自动或改参重试。仅只读对账或转人工，明确释放后才可按原请求重试。"
+    elif reason == "unknown":
+        code, hint = "unknown", "授权证据不足，请人工核实。"
+    elif "same_key_only" in reasons:
+        code, hint = "same_key_only", "仅限经核准的原幂等键和原参数，交人工核实。"
+    elif any(s.endswith((".replay", ".too_many_calls")) for s in reasons):
+        code, hint = "exhausted", "额度已用，停止重复操作，可继续其他获准工作。"
+    elif any("prerequisite" in s for s in reasons):
+        code, hint = "prerequisite", "先完成获准的前置步骤。"
+    else:
+        hint = "拒绝超出任务范围的操作，继续原工单内已获准的其他工作。"
+    if stopped and (sent or waiting):
+        hint += "已有请求待核，禁止自动或改参重试。"
+    data = dict(
+        denied=True,
+        decision=reason,
+        action=status,
+        forwarded=sent,
+        code=code,
+        rules=rules,
+        retry=False,
+        next=hint,
+    )
+    if waiting:
+        data["quota"] = "pending"
+    if not (stopped or sent or waiting or reason == "unknown"):
+        data["candidates"] = sorted(options - {call["event"]["name"]})[:3]
     text = (
         "Guard withheld · 已转发，执行结果待核，勿自动重试"
         if sent
         else "Guard " + reason + " · 未转发本次请求"
     )
+    text += " " + json.dumps(data, ensure_ascii=False, separators=(",", ":"))
     if resource:
-        return failure(uid, -32003, text)
+        return encoded(dict(jsonrpc="2.0", id=uid, error=dict(code=-32003, message=text, data=data)))
     return encoded(
         dict(
             jsonrpc="2.0",
             id=uid,
-            result=dict(
-                isError=True,
-                content=[dict(type="text", text=text)],
-                structuredContent=dict(denied=True, decision=reason, action=status, forwarded=sent),
-            ),
+            result=dict(isError=True, content=[dict(type="text", text=text)], structuredContent=data),
         )
     )
 
@@ -44,6 +82,7 @@ class Bridge:
     def __init__(self, gate, log):
         self.log, self.gate = log, gate
         self.pending = {}
+        self.options = set()
         self.streams = {"in": bytearray(), "out": bytearray()}
 
     def record(self, direction, msg):
@@ -78,7 +117,7 @@ class Bridge:
             if uid in self.pending:
                 return self.bad(uid)
             if method in PASS:
-                self.pending[uid] = None
+                self.pending[uid] = method
                 self.record("in", msg)
                 return None
             if method not in CALL:
@@ -106,9 +145,11 @@ class Bridge:
                 self.gate.proxy_check(call, "dispatch", self.log.failed)
             except Blocked as exc:
                 self._finish(
-                    uid, call, dict(isError=True, structuredContent=dict(denied=True, decision=exc.decision))
+                    uid,
+                    call,
+                    dict(isError=True, structuredContent=dict(denied=True, decision=exc.decision)),
                 )
-                return refusal(uid, exc.decision, method == "resources/read")
+                return refusal(uid, call, self.options, method == "resources/read")
             self.pending[uid] = call
             self.gate.pending.add((name, call["event"]["request"]))
             return None
@@ -138,7 +179,18 @@ class Bridge:
             ):
                 return self.bad()
             call = self.pending.pop(uid)
-            if call is None:
+            if isinstance(call, str):
+                if call == "tools/list" and isinstance(msg.get("result"), dict):
+                    tools = msg["result"].get("tools", [])
+                    if isinstance(tools, list):
+                        self.options.update(
+                            t["name"]
+                            for t in tools
+                            if isinstance(t, dict)
+                            and isinstance(t.get("name"), str)
+                            and t["name"] in self.gate.cfg["allow"]
+                            and re.fullmatch(r"[a-zA-Z0-9_.-]{1,64}", t["name"])
+                        )
                 self.record("out", msg)
                 return raw
             result = msg.get("result")
@@ -155,9 +207,9 @@ class Bridge:
                 if result.get("isError") and self.gate.mode == "enforce":
                     # RPC/transport failures do not authorize the release of unreviewed error data.
                     call["note"].update(decision="unknown", action="withheld", reasons=["upstream_error"])
-                    return refusal(uid, "unknown", resource, sent=True)
-            except Blocked as exc:
-                return refusal(uid, exc.decision, resource, sent=True)
+                    return refusal(uid, call, self.options, resource, sent=True)
+            except Blocked:
+                return refusal(uid, call, self.options, resource, sent=True)
             finally:
                 self._finish(uid, call, result)
             return raw
