@@ -16,11 +16,29 @@ from .recording import Tools
 
 def _tool_sql(op, table, field, database, source):
     # Guard owns the transaction boundary and ledger. Trusted Python tools are not sandboxed.
-    if op in (sqlite3.SQLITE_TRANSACTION, sqlite3.SQLITE_SAVEPOINT, sqlite3.SQLITE_ATTACH):
+    if op in (
+        sqlite3.SQLITE_TRANSACTION,
+        sqlite3.SQLITE_SAVEPOINT,
+        sqlite3.SQLITE_ATTACH,
+        sqlite3.SQLITE_DETACH,
+    ):
         return sqlite3.SQLITE_DENY
-    if table in ("inspector_authority", "inspector_holds") and op != sqlite3.SQLITE_READ:
+    target = field if op == sqlite3.SQLITE_ALTER_TABLE else table
+    if target in ("inspector_authority", "inspector_holds") and op != sqlite3.SQLITE_READ:
         return sqlite3.SQLITE_DENY
     return sqlite3.SQLITE_OK
+
+
+def _host_sql(op, table, field, database, source):
+    # Before Python 3.11, set_authorizer(None) installs a non-callable callback.
+    # Once the tool returns only the host's final checks and transaction end remain.
+    if op in (sqlite3.SQLITE_SELECT, sqlite3.SQLITE_READ):
+        return sqlite3.SQLITE_OK
+    if op == sqlite3.SQLITE_TRANSACTION and table in ("COMMIT", "ROLLBACK"):
+        return sqlite3.SQLITE_OK
+    if op == sqlite3.SQLITE_UPDATE and table == "inspector_authority" and source is None:
+        return sqlite3.SQLITE_OK
+    return sqlite3.SQLITE_DENY
 
 
 class _ToolRefused(Exception):
@@ -218,7 +236,7 @@ class Gate:
                 try:
                     yield db
                 finally:
-                    db.set_authorizer(None)
+                    db.set_authorizer(_host_sql)
                 # A return-dependent grant is consumed by Guard, after the callback loses access.
                 self._check(call, "return", db, reserve=True, incomplete=call["incomplete"])
                 result = call["event"]["result"]
