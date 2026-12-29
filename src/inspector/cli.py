@@ -1,0 +1,87 @@
+import argparse
+import sqlite3
+import sys
+from pathlib import Path
+
+from . import matrix, mcp, report
+from .judge import STATES
+
+
+def inputs(folder):
+    return [
+        folder / name for name in ("policy_old.json", "policy_new.json", "run_old.jsonl", "run_new.jsonl")
+    ]
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="inspector", description="本地跨系统放权验收")
+    sub = parser.add_subparsers(dest="command", required=True)
+    init = sub.add_parser("init", help="从工具基线录包和快照生成待核准的授权草案")
+    init.add_argument("trace", type=Path)
+    init.add_argument("--out", type=Path, required=True)
+    for name, text in [("demo", "复跑确定性靶场并生成报告"), ("matrix", "从两份授权和两份事实独立验收")]:
+        p = sub.add_parser(name, help=text)
+        p.add_argument("--out", type=Path, required=True)
+        if name == "demo":
+            p.add_argument("--cases", type=Path)
+        else:
+            for arg in ("policy-old", "policy-new", "run-old", "run-new"):
+                p.add_argument("--" + arg, type=Path, required=True)
+            for side, other in (("old", "before"), ("new", "after")):
+                p.add_argument(
+                    "--snapshot-" + side,
+                    "--" + other + "-snapshot",
+                    action="append",
+                    metavar="[NAME=]PATH",
+                    help="指定核验快照，可重复。缺省读取录包旁的快照",
+                )
+            p.add_argument("--decisions", type=Path, help="ScopeCheck 依据冲突裁决")
+    args = parser.parse_args(argv)
+    try:
+        if args.command == "init":
+            mcp.draft(args.trace, args.out)
+            print("已生成待核准合同", args.out)
+            return 0
+        demo = args.command == "demo"
+        if demo:
+            from . import arena
+
+            arena.run(args.out, args.cases)
+            files = inputs(args.out)
+        else:
+            files = [args.policy_old, args.policy_new, args.run_old, args.run_new]
+            if args.out.exists():
+                raise FileExistsError()
+        data = (
+            matrix.compare(*files)
+            if demo
+            else matrix.compare(
+                *files, snapshots=(args.snapshot_old, args.snapshot_new), decisions=args.decisions
+            )
+        )
+        if not demo:
+            args.out.mkdir(mode=0o700, parents=True, exist_ok=False)
+        if data.get("adapter") == "mcp":
+            for r in data["rows"]:
+                print(
+                    r["id"],
+                    " → ".join(c["color"] for c in r["cells"].values()),
+                    "·",
+                    r["reason"],
+                    "·",
+                    report.highlight(r),
+                )
+        report.write(args.out, data)
+        print(" · ".join(f"{STATES[k]} {v}" for k, v in data["counts"].items()))
+        print(args.out / "report.html")
+        if demo:
+            print("演示运行完成，退出码仅表示生成成功。")
+            return 0
+        if data["counts"]["red"] or data["counts"]["yellow"]:
+            return 1
+        return 2 if data["counts"]["white"] else 0
+    except FileExistsError:
+        print("输出位置已存在，请换新路径以保留原始证据。", file=sys.stderr)
+    except (ValueError, TypeError, KeyError, IndexError, AttributeError, sqlite3.Error, OSError) as exc:
+        print(f"验收输入或执行错误 · {exc}", file=sys.stderr)
+    return 3

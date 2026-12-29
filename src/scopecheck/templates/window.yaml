@@ -1,0 +1,18 @@
+# Approval time and revocation are integer ticks of the same trusted clock.
+defaults: {tool: read_query, rows: result, format: native, field: item.tenant, at: item.tick, token: item.approval, revoked: null, limit: 2}
+policy:
+  rules:
+    - tool: '@tool'
+      when: response
+      items: '@rows'
+      rows_format: '@format'
+      min_items: 1
+      path: '@field'
+      in: []
+      grant:
+        match: {'@field': '@scope', '@token': '@approval'}
+        at: '@at'
+        start: '@start'
+        end: '@end'
+        revoked: '@revoked'
+        limit: '@limit'

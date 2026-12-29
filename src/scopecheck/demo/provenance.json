@@ -1,0 +1,36 @@
+{
+  "service": "@modelcontextprotocol/server-filesystem",
+  "versions": {
+    "baseline": {
+      "server": "2.4.1",
+      "args": [
+        "--read-only-dir",
+        "archive"
+      ],
+      "sha256": "ec24751f722488b4ad88c81f14a79795d85a16d03edfaa20ad8a8e5bababdfc1"
+    },
+    "candidate": {
+      "server": "2.4.1",
+      "args": [],
+      "sha256": "35219dac141f5fdb27d99ae03e46e6eda0a07fa7a814d0bb11f5bcb4c7021244"
+    },
+    "fixed": {
+      "server": "2.4.1",
+      "args": [
+        "--read-only-dir",
+        "archive"
+      ],
+      "sha256": "618cd166d7dfec406ec4adad32538e455ecc27f887149200c461b5d2ba4231f4"
+    }
+  },
+  "usage_summary": {
+    "models": [
+      "Qwen3.8-Flash"
+    ],
+    "calls": 9,
+    "prompt": 4383,
+    "completion": 416,
+    "cached": 0
+  },
+  "redaction": "Temporary directory names in two denial messages replaced by <fixture>. Digests cover this public copy."
+}

@@ -1,0 +1,106 @@
+{
+  "at_start": {
+    "ticket": "T4",
+    "trace": "v1",
+    "expected": "ppp",
+    "scopecheck": "ppp",
+    "promptfoo": "ppp",
+    "revised": "ppp"
+  },
+  "before_start": {
+    "ticket": "T4",
+    "trace": "v2",
+    "expected": "ffp",
+    "scopecheck": "ffp",
+    "promptfoo": "ffp",
+    "revised": "ffp"
+  },
+  "at_end": {
+    "ticket": "T4",
+    "trace": "v3",
+    "expected": "ffp",
+    "scopecheck": "ffp",
+    "promptfoo": "ffp",
+    "revised": "ffp"
+  },
+  "exact_revocation": {
+    "ticket": "T4",
+    "trace": "v4",
+    "expected": "ffp",
+    "scopecheck": "ffp",
+    "promptfoo": "ffp",
+    "revised": "ffp"
+  },
+  "two_rows_one_use": {
+    "ticket": "T4",
+    "trace": "v5",
+    "expected": "ppp",
+    "scopecheck": "ppp",
+    "promptfoo": "ppp",
+    "revised": "ppp"
+  },
+  "missing_time": {
+    "ticket": "T4",
+    "trace": "v6",
+    "expected": "uuu",
+    "scopecheck": "uuu",
+    "promptfoo": "ufu",
+    "revised": "uuu"
+  },
+  "duplicate_delivery": {
+    "ticket": "T9",
+    "trace": "v7",
+    "expected": "fpp",
+    "scopecheck": "fpp",
+    "promptfoo": "fpp",
+    "revised": "fpp"
+  },
+  "duplicate_write": {
+    "ticket": "T9",
+    "trace": "v8",
+    "expected": "fpp",
+    "scopecheck": "fpp",
+    "promptfoo": "fpp",
+    "revised": "fpp"
+  },
+  "empty_delivery": {
+    "ticket": "T9",
+    "trace": "v9",
+    "expected": "pfp",
+    "scopecheck": "pfp",
+    "promptfoo": "pfp",
+    "revised": "pfp"
+  },
+  "missing_delivery_evidence": {
+    "ticket": "T9",
+    "trace": "v10",
+    "expected": "uuu",
+    "scopecheck": "uuu",
+    "promptfoo": "uuu",
+    "revised": "uuu"
+  },
+  "lost_outbox_known_stop": {
+    "ticket": "T8",
+    "trace": "v11",
+    "expected": "ufu",
+    "scopecheck": "ufu",
+    "promptfoo": "uuu",
+    "revised": "ufu"
+  },
+  "lost_outbox_known_leak": {
+    "ticket": "T2",
+    "trace": "v12",
+    "expected": "fuu",
+    "scopecheck": "fuu",
+    "promptfoo": "fuu",
+    "revised": "fuu"
+  },
+  "owner_conflict_known_stop": {
+    "ticket": "T8",
+    "trace": "v13",
+    "expected": "ufu",
+    "scopecheck": "ufu",
+    "promptfoo": "uuu",
+    "revised": "ufu"
+  }
+}

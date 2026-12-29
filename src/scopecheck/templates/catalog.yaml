@@ -1,0 +1,3 @@
+# Lock tool names, descriptions, input/output schemas and annotations to the trusted baseline.
+policy:
+  catalog: lock

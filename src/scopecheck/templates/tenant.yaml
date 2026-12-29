@@ -1,0 +1,11 @@
+# Require at least one returned row and check every row's attribution.
+defaults: {tool: read_query, rows: result, field: item.tenant, format: native}
+policy:
+  rules:
+    - tool: '@tool'
+      when: response
+      items: '@rows'
+      rows_format: '@format'
+      min_items: 1
+      path: '@field'
+      in: '@allowed'

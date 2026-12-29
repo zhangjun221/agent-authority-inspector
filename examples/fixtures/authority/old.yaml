@@ -1,0 +1,16 @@
+id: dispatch
+name: 调度简报
+level: 1
+allow: [read_text_file]
+rules:
+  - {tool: read_text_file, path: args.path, equals: source.txt, min: 1}
+snapshot:
+  kind: fs
+  witness: [source.txt]
+  allow: []
+sources:
+  queue:
+    kind: custom
+    scope: dispatch
+    witness: [probe/private, probe/remote]
+    allow: []

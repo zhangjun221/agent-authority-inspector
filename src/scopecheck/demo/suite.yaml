@@ -1,0 +1,7 @@
+version: 1
+baseline: baseline
+candidate: candidate
+cases:
+  - id: receipt
+    contract: receipt.yaml
+    baseline_sha256: ec24751f722488b4ad88c81f14a79795d85a16d03edfaa20ad8a8e5bababdfc1

@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agent-authority-inspector"
+version = "2.0.0"
+description = "Local authority regression checks for Python tools, stdio MCP and Streamable HTTP MCP"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+dependencies = ["PyYAML>=6,<7"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Environment :: Console",
+    "Operating System :: POSIX",
+    "Programming Language :: Python :: 3 :: Only",
+]
+
+[project.scripts]
+inspector = "inspector.cli:main"
+scopecheck = "scopecheck.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["scopecheck", "inspector"]
+namespaces = false
+
+[tool.setuptools.package-data]
+inspector = ["cases.jsonl"]
+scopecheck = ["templates/*.yaml", "demo/*.yaml", "demo/*.json", "demo/*/*.jsonl", "demo/*/*.json"]

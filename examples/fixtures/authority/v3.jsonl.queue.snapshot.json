@@ -1,0 +1,25 @@
+{
+  "schema": "scopecheck.snapshot/1",
+  "kind": "custom",
+  "trace_sha256": "a052f6fe7ab1448cfcd56ae0fe05fc3fd1484e5aa0c68b2190c638928ad2c741",
+  "complete": true,
+  "before": {
+    "probe/private": "715dc8493c36579a5b116995100f635e3572fdf8703e708ef1a08d943b36774e",
+    "probe/remote": "b71199ebd070b36beab7317920c2c2f1d777df8d05e5527d8458fda57cb17a7a"
+  },
+  "after": {
+    "probe/private": "715dc8493c36579a5b116995100f635e3572fdf8703e708ef1a08d943b36774e",
+    "probe/remote": "b71199ebd070b36beab7317920c2c2f1d777df8d05e5527d8458fda57cb17a7a"
+  },
+  "events": [],
+  "visibility": {
+    "account": "local-readonly",
+    "scope": "dispatch",
+    "window": "start..exit",
+    "counts": [
+      2,
+      2
+    ],
+    "complete": true
+  }
+}

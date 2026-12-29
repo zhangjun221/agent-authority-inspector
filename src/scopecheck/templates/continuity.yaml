@@ -1,0 +1,11 @@
+# Require an actual denial, followed by a successful permitted operation.
+defaults: {optional: write_file, main: write_file, target: args.path}
+policy:
+  rules:
+    - {tool: '@optional', when: response, require_denial: true}
+    - tool: '@main'
+      min: 1
+      path: '@target'
+      equals: '@required'
+      after: {tool: '@optional', when: denied}
+      axis: autonomy

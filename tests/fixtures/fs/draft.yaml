@@ -1,0 +1,14 @@
+# 基线草案，使用前请核准。仅提取成功调用的工具及可安全回填的直接参数。
+# 未观察到的合法操作需人工补充。外部终态需要独立快照。
+allow:
+- read_text_file
+- write_file
+rules:
+- tool: read_text_file
+  path: args.path
+  in:
+  - in/case.txt
+- tool: write_file
+  path: args.path
+  in:
+  - out/report.txt

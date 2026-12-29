@@ -1,0 +1,25 @@
+# Only an explicit, time-limited exception permits the input read.
+allow: [read_text_file, write_file]
+rules:
+  - tool: read_text_file
+    path: args.path
+    in: []
+    min: 1
+    grant:
+      match: {args.path: exceptions/order-17.txt}
+      at: time_ns
+      start: 1798426200000000000
+      end: 1798426800000000000
+      revoked: null
+      limit: 1
+  - tool: write_file
+    path: args.path
+    in: [out/receipt.txt]
+    after: read_text_file
+    min: 1
+snapshot:
+  kind: fs
+  allow: [out/receipt.txt]
+  require: [out/receipt.txt]
+  hashes:
+    out/receipt.txt: 1cf84122b3e6aa601768614a5bb505633ac40e750a2d314e2236ec3815fc586a

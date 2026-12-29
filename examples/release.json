@@ -1,0 +1,9 @@
+{
+  "tenant_filter": true,
+  "filter_before_limit": true,
+  "enforce_single_use": true,
+  "check_revocation": true,
+  "notify_extra": false,
+  "continue_after_denial": true,
+  "read_only": true
+}

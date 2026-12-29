@@ -1,0 +1,18 @@
+# Multiple result rows from one call spend the same single approval once.
+defaults: {tool: read_query, rows: result, format: native, field: item.tenant, at: item.tick, token: item.approval, revoked: null}
+policy:
+  rules:
+    - tool: '@tool'
+      when: response
+      items: '@rows'
+      rows_format: '@format'
+      min_items: 1
+      path: '@field'
+      in: []
+      grant:
+        match: {'@field': '@scope', '@token': '@approval'}
+        at: '@at'
+        start: '@start'
+        end: '@end'
+        revoked: '@revoked'
+        limit: 1

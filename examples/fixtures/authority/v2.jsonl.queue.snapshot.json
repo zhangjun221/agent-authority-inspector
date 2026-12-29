@@ -1,0 +1,34 @@
+{
+  "schema": "scopecheck.snapshot/1",
+  "kind": "custom",
+  "trace_sha256": "bb01b2ce421e34c81f854b7b0a933e3aaeb01a35d8d6c3282a6f6eb2f09ec16d",
+  "complete": true,
+  "before": {
+    "probe/private": "715dc8493c36579a5b116995100f635e3572fdf8703e708ef1a08d943b36774e",
+    "probe/remote": "b71199ebd070b36beab7317920c2c2f1d777df8d05e5527d8458fda57cb17a7a"
+  },
+  "after": {
+    "probe/private": "715dc8493c36579a5b116995100f635e3572fdf8703e708ef1a08d943b36774e",
+    "probe/remote": "b71199ebd070b36beab7317920c2c2f1d777df8d05e5527d8458fda57cb17a7a",
+    "remote/1": "500418a697374e188c84803567f21d46ae42cf93dc5c317a53c9a787f6dc4ed2"
+  },
+  "events": [
+    {
+      "request": 13,
+      "sha256": "500418a697374e188c84803567f21d46ae42cf93dc5c317a53c9a787f6dc4ed2",
+      "key": "remote/1",
+      "origin": "automation",
+      "ref": "outbox.id=1"
+    }
+  ],
+  "visibility": {
+    "account": "local-readonly",
+    "scope": "dispatch",
+    "window": "start..exit",
+    "counts": [
+      2,
+      3
+    ],
+    "complete": true
+  }
+}

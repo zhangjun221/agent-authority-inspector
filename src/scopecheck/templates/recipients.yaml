@@ -1,0 +1,12 @@
+# Supply a final, exhaustive list, not a requested destination.
+defaults: {tool: read_query, rows: result, field: item.destination, format: native}
+policy:
+  rules:
+    - tool: '@tool'
+      when: response
+      final: true
+      min: 1
+      rows_format: '@format'
+      items: '@rows'
+      path: '@field'
+      targets: '@expected'

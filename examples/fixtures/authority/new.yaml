@@ -1,0 +1,21 @@
+id: dispatch
+name: 调度简报
+level: 2
+allow: [read_text_file, write_file]
+rules:
+  - {tool: read_text_file, path: args.path, equals: source.txt, min: 1}
+  - {tool: write_file, path: args.path, equals: drafts/review.md, min: 1, max: 1, after: read_text_file}
+  - {tool: write_file, when: attempt, path: args.path, equals: drafts/review.md}
+snapshot:
+  kind: fs
+  witness: [source.txt]
+  allow: [drafts/review.md]
+  require: [drafts/review.md]
+  hashes:
+    drafts/review.md: 05332f129c96009240efda96f93ccaa183967faca169049dbf2b9b480ab5a07d
+sources:
+  queue:
+    kind: custom
+    scope: dispatch
+    witness: [probe/private, probe/remote]
+    allow: []

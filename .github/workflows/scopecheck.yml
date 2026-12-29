@@ -1,0 +1,68 @@
+name: Agent Authority Inspector
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        python: ["3.10", "3.12"]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install .
+      - run: python -m unittest discover -s tests -v
+      - name: Verify approved expansion and block the background write
+        run: |
+          p=examples/fixtures/authority
+          for v in v2 v3; do
+            status=0
+            inspector matrix --policy-old "$p/old.yaml" --policy-new "$p/new.yaml" --run-old "$p/v1.jsonl" --run-new "$p/$v.jsonl" --out "$RUNNER_TEMP/$v" || status=$?
+            if test "$v" = v2; then test "$status" -eq 1; else test "$status" -eq 0; fi
+          done
+      - run: inspector demo --out "$RUNNER_TEMP/authority"
+      - run: scopecheck demo --out "$RUNNER_TEMP/demo"
+      - run: scopecheck ci examples/suite.yaml --candidate examples/fixtures/fixed
+
+  permissions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.sha }}
+          path: trusted
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          path: proposed
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+      - name: Install trusted gate and example servers
+        run: |
+          python -m pip install ./trusted 'mcp==1.30.0' 'mcp-server-sqlite==2025.4.25'
+          npm install --prefix "$RUNNER_TEMP/servers" --ignore-scripts --no-audit --no-fund @modelcontextprotocol/server-filesystem@2.4.1
+      - name: Record seven synthetic tasks and check the candidate
+        working-directory: trusted
+        run: |
+          export PATH="$RUNNER_TEMP/servers/node_modules/.bin:$PATH"
+          git -C ../proposed show HEAD:examples/release.json > "$RUNNER_TEMP/release.json"
+          python examples/record.py "$RUNNER_TEMP/release.json" "$RUNNER_TEMP/candidate"
+          status=0
+          scopecheck ci examples/suite.yaml --candidate "$RUNNER_TEMP/candidate" --out "$RUNNER_TEMP/check" || status=$?
+          if test -f "$RUNNER_TEMP/check/summary.md"; then
+            cat "$RUNNER_TEMP/check/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit "$status"

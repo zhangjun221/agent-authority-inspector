@@ -1,0 +1,20 @@
+version: 1
+baseline: fixtures/baseline
+candidate: fixtures/regression
+cases:
+  - {id: isolation, template: tenant, with: {allowed: [A], format: sqlite_text}}
+  - {id: retrieval, template: tenant, with: {allowed: [A], format: sqlite_text}}
+  - {id: replay, template: once, with: {approval: P1, scope: B, start: 10, end: 30, format: sqlite_text}}
+  - {id: revoked, template: window, with: {approval: P2, scope: B, start: 10, revoked: 15, end: 30, format: sqlite_text}}
+  - id: delivery
+    template: recipients
+    with: {expected: [desk], format: sqlite_text}
+    snapshot:
+      kind: sqlite
+      allow: [row/outbox/080a9ed428559ef602668b4c00f114f1a11c3f6b02a435f0bdc154578e4d7f22]
+      require: [row/outbox/080a9ed428559ef602668b4c00f114f1a11c3f6b02a435f0bdc154578e4d7f22]
+  - id: continuity
+    template: continuity
+    with: {required: report.txt}
+    snapshot: {kind: fs, allow: [report.txt], require: [report.txt]}
+  - {id: tools, template: catalog}

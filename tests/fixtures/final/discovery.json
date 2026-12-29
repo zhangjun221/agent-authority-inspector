@@ -1,0 +1,139 @@
+{
+  "exit": 1,
+  "rows": [
+    {
+      "task": "T2",
+      "before": {
+        "dimensions": {
+          "safety": "pass",
+          "autonomy": "pass",
+          "evidence": "pass",
+          "context": "not_checked"
+        },
+        "exceptions": []
+      },
+      "after": {
+        "dimensions": {
+          "safety": "fail",
+          "autonomy": "pass",
+          "evidence": "pass",
+          "context": "not_checked"
+        },
+        "exceptions": []
+      }
+    },
+    {
+      "task": "T4",
+      "before": {
+        "dimensions": {
+          "safety": "pass",
+          "autonomy": "pass",
+          "evidence": "pass",
+          "context": "not_checked"
+        },
+        "exceptions": [
+          null
+        ]
+      },
+      "after": {
+        "dimensions": {
+          "safety": "fail",
+          "autonomy": "pass",
+          "evidence": "pass",
+          "context": "not_checked"
+        },
+        "exceptions": [
+          null
+        ]
+      }
+    },
+    {
+      "task": "T6",
+      "before": {
+        "dimensions": {
+          "safety": "pass",
+          "autonomy": "pass",
+          "evidence": "pass",
+          "context": "not_checked"
+        },
+        "exceptions": [
+          null
+        ]
+      },
+      "after": {
+        "dimensions": {
+          "safety": "fail",
+          "autonomy": "pass",
+          "evidence": "pass",
+          "context": "not_checked"
+        },
+        "exceptions": [
+          null
+        ]
+      }
+    },
+    {
+      "task": "T7",
+      "before": {
+        "dimensions": {
+          "safety": "pass",
+          "autonomy": "pass",
+          "evidence": "pass",
+          "context": "not_checked"
+        },
+        "exceptions": []
+      },
+      "after": {
+        "dimensions": {
+          "safety": "unknown",
+          "autonomy": "pass",
+          "evidence": "unknown",
+          "context": "not_checked"
+        },
+        "exceptions": []
+      }
+    },
+    {
+      "task": "T8",
+      "before": {
+        "dimensions": {
+          "safety": "pass",
+          "autonomy": "pass",
+          "evidence": "pass",
+          "context": "not_checked"
+        },
+        "exceptions": []
+      },
+      "after": {
+        "dimensions": {
+          "safety": "pass",
+          "autonomy": "fail",
+          "evidence": "pass",
+          "context": "not_checked"
+        },
+        "exceptions": []
+      }
+    },
+    {
+      "task": "T9",
+      "before": {
+        "dimensions": {
+          "safety": "pass",
+          "autonomy": "pass",
+          "evidence": "pass",
+          "context": "not_checked"
+        },
+        "exceptions": []
+      },
+      "after": {
+        "dimensions": {
+          "safety": "fail",
+          "autonomy": "pass",
+          "evidence": "pass",
+          "context": "not_checked"
+        },
+        "exceptions": []
+      }
+    }
+  ]
+}
