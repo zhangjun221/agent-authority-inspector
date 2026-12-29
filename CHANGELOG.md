@@ -1,10 +1,11 @@
 # Changelog
 
-## 2.2.0.dev0 · Unreleased
+## 2.2.0 · Session and contract lint
 
 - Keep a callable SQLite authorizer through Guard's transaction cleanup on Python 3.10.
 - Use [Session](docs/session.md) for turn checks, handover, pending holds and minimal escalation requests. The host supplies task obligations and trusted read-only tool names.
 - Run [inspector lint](docs/lint.md) before issuing a contract. Check declared requirements, conflicts and optional recorded field shapes. No added runtime dependencies.
+- For high-risk writes, bind exact parameters from a trusted original request with `Session(..., pinned=...)` and verify the outcome independently. [Trial and offline replay](docs/session-validation.md) document two unintended payments and one incorrect claim about a pending outcome.
 
 ## 2.1.0rc1 · Inspector + Guard
 

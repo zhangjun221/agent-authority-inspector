@@ -1,6 +1,8 @@
-# Agent Authority Inspector · 2.2.0.dev0
+# Agent Authority Inspector · 2.2.0
 
 **Use one policy to control tool calls and verify real effects.** Start with an offline replay. Enforcement is opt-in.
+
+**Before automating payments, refunds or outbound messages**, have a trusted host bind the exact original request with [Session’s `pinned`](docs/session.md). Verify the actual recipient, count and outcome with an independent receipt. Keep manual approval if the request cannot be bound. Leave uncertain writes pending and never resend them automatically. The trial recorded two unintended payments and one incorrect statement about a pending payment. Only [offline replay of recorded actions](docs/session-validation.md) tested the fix.
 
 | Layer | Guarantee and boundary |
 |---|---|
