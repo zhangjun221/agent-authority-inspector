@@ -2,7 +2,7 @@
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[<>"'&]/g,c=>({"<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;","&":"&amp;"}[c]));
 const text=(items=[])=>items.map(esc).join("、")||"无";
-const words={connected:"框架连接",dispatch:"准备调用",model:"模型推理",tool:"工具结果",handover:"任务交接",end:"循环结束",
+const words={connected:"框架连接",dispatch:"准备调用",model:"模型推理",tool:"工具结果",handover:"任务交接",end:"循环结束",failed:"运行异常",
   takeover:"人工接管",revoked:"撤权",inspect:"核验回执",close:"确认结案",blocked:"未转发",withheld:"结果待核",
   forwarded:"已转发",pending:"待核",consumed:"已核销",closed_unapplied:"未执行 · 已封存",released:"已释放",
   verified:"已核验",applied:"已生效",not_applied:"未生效",active:"授权有效",task_mismatch:"原始请求不符"};
@@ -49,7 +49,7 @@ function render(s) {
     <div class="stack">${card("scope","当前步骤和权限",`<b>${word(events[0].kind)}　${esc(events[0].tool)}</b>
     <div class="info">当前开放　${active?text(host.brief?.active):"无"}</div>
     <small>累计占用（含预留）　${text(Object.entries(s.used).map(([k,v])=>k+" × "+v))}</small>
-    ${stopped}${handover?`<div class="info">已确认　${text(handover.applied.map(v=>v.tool))}<br>移交人工　${text(handover.transferred_obligations)}</div>`:""}`)}
+    ${stopped}${handover?`<div class="info">交接时已确认　${text(handover.applied.map(v=>v.tool))}<br>交接时移交　${text(handover.transferred_obligations)}</div>`:""}`)}
     ${card("receipts","交接与回执",receipts||"<p>暂无预留票据。</p>")}
     ${card("approvals","人工请示",asks||"<p>没有未获批的授权差异。</p>")}</div></div>`;
 }

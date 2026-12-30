@@ -186,10 +186,16 @@ class Tools:
         try:
             if rejection is not None:
                 call["note"].update(action="blocked", decision="deny", reasons=[rejection["code"]])
+                call["note"]["checks"].append(dict(phase="session", time_ns=self.log.last_ns,
+                    decision="deny", reasons=[rejection["code"]], missing=[]))
                 return rejection
             gate.proxy_check(call, "dispatch", self.log.failed)
             gate.pending.add((name, call["event"]["request"]))
-            value = await dispatch(args)
+            try:
+                value = await dispatch(args)
+            except BaseException as exc:
+                result = dict(isError=True, structuredContent={"exception": type(exc).__name__})
+                raise
             result = {"structuredContent": self._summary(value)}
             gate.inspect(call, result, self.log.failed)
             return value
