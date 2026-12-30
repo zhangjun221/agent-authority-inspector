@@ -16,6 +16,14 @@ def inputs(folder):
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="inspector", description="本地跨系统放权验收")
     sub = parser.add_subparsers(dest="command", required=True)
+    ui = sub.add_parser("ui", help="启动仅本机可见的交互式复验与管控演练")
+    ui.add_argument("--port", type=int, default=8765, help="本机端口，0 表示自动选择")
+    ui.add_argument("--workspace", type=Path, default=Path(".run/console"), help="每次启动新建隔离子目录")
+    ui.add_argument("--matrix", type=Path, help="只读查看脱敏的矩阵 report.json")
+    ui.add_argument("--resume", type=Path, help="继续指定的 run-* 子目录，不重签或重播")
+    ui.add_argument("--operator", default="local", help="本地操作人代号，写入处置流水")
+    ui.add_argument("--handover", action="append", default=[], metavar="TASK=PATH",
+                    help="只读导入脱敏 Session 交接单，可重复")
     check = sub.add_parser("lint", help="检查合同和可选的基线录包")
     check.add_argument("policy", type=Path)
     check.add_argument("--trace", type=Path)
@@ -47,6 +55,10 @@ def main(argv=None):
             p.add_argument("--decisions", type=Path, help="ScopeCheck 依据冲突裁决")
     args = parser.parse_args(argv)
     try:
+        if args.command == "ui":
+            from .ui import run
+
+            return run(args)
         if args.command == "lint":
             from .lint import lint
 

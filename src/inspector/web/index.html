@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Inspector · 本地控制台</title>
+<link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css">
+<script defer src="/handover.js"></script>
+<script defer src="/app.js"></script>
+</head>
+<body>
+<aside>
+<div class="brand"><svg width="35" height="39" viewBox="0 0 36 40" aria-hidden="true"><path d="M18 2 33 8v12c0 9-7 14-15 18C10 34 3 29 3 20V8Z" fill="#38d4bf"/><path d="M18 2 33 8v12c0 9-7 14-15 18Z" fill="#1eb09e"/><path d="m10 19 5.5 5.5L26 13" stroke="#102536" stroke-width="4" fill="none" stroke-linejoin="round"/></svg><div>Inspector<small>Agent Authority</small></div></div>
+<nav id="nav" aria-label="主导航"></nav>
+<div class="sidefoot"><div><span class="dot"></span>本地服务在线</div><small>仅本机访问 · 无外发</small></div>
+</aside>
+<div id="workspace">
+<header><div id="crumb"></div><div class="tools"><span id="status" role="status">正在连接…</span><b class="avatar">本机</b></div></header>
+<main id="page"><p>正在载入本地证据…</p></main>
+</div>
+<dialog id="confirm"><form method="dialog"><h2 id="confirm_title"></h2><p id="explain"></p><div class="actions"><button value="cancel">取消</button><button value="ok" class="primary" id="confirm_ok">确认</button></div></form></dialog>
+<div id="toast" role="status" hidden></div>
+</body>
+</html>

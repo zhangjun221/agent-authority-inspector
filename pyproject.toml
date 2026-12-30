@@ -22,11 +22,14 @@ classifiers = [
 inspector = "inspector.cli:main"
 scopecheck = "scopecheck.cli:main"
 
+[tool.setuptools]
+include-package-data = false
+
 [tool.setuptools.packages.find]
 where = ["src"]
 include = ["scopecheck", "inspector"]
 namespaces = false
 
 [tool.setuptools.package-data]
-inspector = ["cases.jsonl"]
+inspector = ["cases.jsonl", "web/*.html", "web/*.js", "web/*.css"]
 scopecheck = ["templates/*.yaml", "demo/*.yaml", "demo/*.json", "demo/*/*.jsonl", "demo/*/*.json"]

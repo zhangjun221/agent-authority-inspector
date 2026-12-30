@@ -215,6 +215,23 @@ class Authority:
         )
         return state
 
+    def finalize_stopped(self, db, digest, stopped_ns, fingerprint, proof):
+        """Trusted human closeout inside the host's audit transaction. Never refund a unit."""
+        require(db.in_transaction and isinstance(proof, Receipt)
+                and proof.complete is True and proof.final is True
+                and isinstance(proof.ref, str) and proof.ref.strip()
+                and proof.outcome in ("applied", "not_applied"), "缺少可信最终回执")
+        state, _, changed = self.read(db, digest)
+        require(state in ("takeover", "revoked") and changed == stopped_ns, "交接时点不符")
+        final = "consumed" if proof.outcome == "applied" else "closed_unapplied"
+        changed = db.execute(
+            """UPDATE inspector_holds SET state=?, settled_ns=?, ref=?
+               WHERE task=? AND ticket=? AND contract=? AND operation=? AND state='pending'""",
+            (final, time.time_ns(), proof.ref, self.task, proof.ticket, digest, fingerprint),
+        ).rowcount
+        require(changed == 1, "原票据不符或已结案")
+        return final
+
     def reconcile(self, ticket, verify):
         """Only the trusted host invokes verify(Hold). Never hold a writer lock during I/O."""
         hold = next((h for h in self.holds() if h.ticket == ticket), None)
