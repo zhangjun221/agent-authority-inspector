@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.4.0 · Framework adapters and live controls
+
+- Connect standard LangGraph tool loops and single-agent OpenAI Agents SDK runs to Guard, Session and recording. Both frameworks are optional.
+- Inspect a live task, stop future calls and verify late receipts from the local console. Both MCP transports can report to the same workspace.
+- Framework calls are serial and non-streaming. Bind high-risk arguments at the host and check independent receipts before settling requests already sent.
+
 ## 2.3.0 · Local console and approval rechecks
 
 - Review a 2×2 matrix or a 42-case exercise in the [local console](docs/console.md). Imported material is read-only.

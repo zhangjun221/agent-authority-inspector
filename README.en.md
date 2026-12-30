@@ -1,4 +1,4 @@
-# Agent Authority Inspector · 2.4.0.dev0
+# Agent Authority Inspector · 2.4.0
 
 [Live task controls](docs/adapters.md) · Optional LangGraph, OpenAI Agents SDK and MCP integrations.
 
