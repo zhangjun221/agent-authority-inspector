@@ -10,6 +10,7 @@ from threading import RLock
 
 from scopecheck.core import require
 from .authority import Authority, Receipt
+from .delegation import subtree
 from .ui_handover import label, reference
 
 
@@ -61,7 +62,7 @@ def publish_receipt(path, hold, receipt):
 
 
 class LiveConsole:
-    """Bind exactly one pre-issued task. No paths or conclusions supplied by the browser."""
+    """Bind one pre-issued task and its descendants. No paths or conclusions supplied by the browser."""
 
     def __init__(self, path, task, operator, receipts=None):
         self.auth = Authority(path, label(task))
@@ -70,26 +71,36 @@ class LiveConsole:
         self.lock = RLock()
         with closing(self.auth.connect()) as db:
             row = db.execute("SELECT contract FROM inspector_authority WHERE task=?", (task,)).fetchone()
-            require(row and db.execute("SELECT 1 FROM inspector_log WHERE task=?", (task,)).fetchone(),
+            require(row and self._events(db),
                     "请先启动该任务的适配器或 MCP --live")
             self.digest = row[0]
             self.auth.read(db, self.digest)
 
     def _events(self, db):
-        return [dict(seq=i, time=t, kind=k, actor=a, **json.loads(d))
-                for i,t,k,a,d in db.execute(
-                    "SELECT * FROM (SELECT seq,stamp,kind,actor,detail FROM inspector_log "
-                    "WHERE task=? ORDER BY seq DESC LIMIT 100) ORDER BY seq", (self.auth.task,))]
+        tasks = [label(t) for t, _ in subtree(db, self.auth.task)]
+        params = ",".join("?" for _ in tasks)
+        rows = db.execute("SELECT seq,task,stamp,kind,actor,detail FROM inspector_log "
+                          f"WHERE task IN ({params}) ORDER BY seq DESC LIMIT 100", tasks)
+        return list(reversed([dict(seq=i, task=t, time=stamp, kind=k, actor=a, **json.loads(d))
+                              for i,t,stamp,k,a,d in rows]))
 
     def state(self):
         with closing(self.auth.connect()) as db:
             db.execute("BEGIN")
             state, used, at = self.auth.read(db, self.digest)
             events = self._events(db)
-            holds = [dict(ticket=h.ticket, tool=h.tool, state=h.state) for h in self.auth._holds(db)]
+            tree, holds = [], []
+            for task, parent in subtree(db, self.auth.task):
+                status, counts = db.execute("SELECT state,counts FROM inspector_authority WHERE task=?",
+                                            (task,)).fetchone()
+                own = Authority(self.auth.db, task)._holds(db)
+                tree.append(dict(task=task, parent=parent, status=status, used=json.loads(counts),
+                                 pending=sum(h.state == "pending" for h in own)))
+                holds.extend(dict(ticket=h.ticket, tool=h.tool, state=h.state, task=task, status=status)
+                             for h in own)
             return dict(live=True, task=self.auth.task, operator=self.operator, status=state,
                         used=used, changed=at, revision=events[-1]["seq"], events=events, holds=holds,
-                        verifier=self.receipts is not None)
+                        tree=tree, verifier=self.receipts is not None)
 
     def _proof(self, db, hold):
         if (not self.receipts or self.receipts.is_symlink() or not self.receipts.is_file()
@@ -112,24 +123,32 @@ class LiveConsole:
         return Receipt(hold.ticket, outcome, reference(ref), True, True)
 
     def dispatch(self, cmd):
-        auth = self.auth
-        require(isinstance(cmd, dict) and set(cmd)=={"action", "target", "ticket", "revision"}
-                and cmd["target"] == auth.task, "任务不匹配")
+        require(isinstance(cmd, dict) and set(cmd)=={"action", "target", "ticket", "revision"},
+                "任务不匹配")
         action, ticket = cmd["action"], cmd["ticket"]
-        with self.lock, auth.transaction() as db:
-            state, _, at = auth.read(db, self.digest)
-            events = self._events(db)
+        with self.lock, self.auth.transaction() as db:
+            self.auth.read(db, self.digest)
+            target = cmd["target"]
+            tasks = {t for t, _ in subtree(db, self.auth.task)}
+            require(target in tasks, "任务不属于此委托树")
+            auth = Authority(self.auth.db, target)
             if action in ("takeover", "revoked"):
-                # A new telemetry event must not prevent stopping this same non-reissuable task.
-                require(state == "active" and ticket == "", "任务已停止")
-                db.execute("UPDATE inspector_authority SET state=?,changed_ns=? WHERE task=?",
-                           (action, time.time_ns(), auth.task))
-                _event(db, auth, action, self.operator)
+                require(ticket == "", "停止动作不接受票据")
+                stopped = auth._stop(db, action)
+                require(stopped, "任务已停止")
+                for task in stopped:
+                    _event(db, Authority(auth.db, task), action, self.operator, origin=target)
                 return {"result": action}
-            require(state in ("revoked", "takeover") and action in ("inspect", "close")
-                    and cmd["revision"] == events[-1]["seq"], "请先停止并刷新")
-            hold = next((h for h in auth._holds(db) if h.ticket == ticket and h.state == "pending"), None)
-            require(hold, "票据不符或已结案")
+            events = self._events(db)
+            require(action in ("inspect", "close") and cmd["revision"] == events[-1]["seq"],
+                    "请先刷新")
+            row = db.execute("SELECT task,contract FROM inspector_holds WHERE ticket=? AND state='pending'",
+                             (ticket,)).fetchone()
+            require(row and row[0] in tasks and target in (self.auth.task, row[0]), "票据不符或已结案")
+            auth = Authority(self.auth.db, row[0])
+            state, _, at = auth.read(db, row[1])
+            require(state in ("revoked", "takeover"), "请先停止")
+            hold = next(h for h in auth._holds(db) if h.ticket == ticket)
             proof = self._proof(db, hold)
             if not proof:
                 outcome, ref, result = None, None, "pending"
@@ -141,7 +160,7 @@ class LiveConsole:
                     if last.get("result") == "verified" and (
                         last.get("outcome"), last.get("ref"), last.get("actor")
                     ) == (outcome, ref, self.operator):
-                        result = auth.finalize_stopped(db, self.digest, at, hold.operation, proof)
+                        result = auth.finalize_stopped(db, row[1], at, hold.operation, proof)
                     else:
                         result = "pending"
             _event(db, auth, "close" if result in ("consumed","closed_unapplied") else "inspect",

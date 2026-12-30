@@ -1,9 +1,10 @@
 """Opt-in, serial framework runs. Both SDKs are optional and imported only at use."""
 import asyncio
 import json
-from contextlib import contextmanager
+import inspect
+from contextlib import ExitStack, contextmanager
 from copy import copy
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from scopecheck.wire import unique
 from .guard import Blocked, guard
@@ -17,6 +18,7 @@ class Outcome:
     turns: int
     handover: object
     requests: tuple
+    handovers: dict = field(default_factory=dict)
 
 
 class _Stop(Exception):
@@ -40,6 +42,19 @@ class _Run:
         self.lock = asyncio.Lock()
         self.after_tool = after_tool
         self.turns = 0
+        self.members = [self]
+
+    def attach(self, parent):
+        root, child = parent.tools.gate.authority, self.tools.gate.authority
+        if root.db != child.db or child.parent != root.task:
+            raise ValueError("Expected a direct delegated child in the same database")
+        for name, fingerprint in parent.session._pinned.items():
+            if name in self.session.tools and self.session._pinned.setdefault(name, fingerprint) != fingerprint:
+                raise ValueError("Child changed a pinned operation")
+        self.members = parent.members
+        if any(m.tools.gate.authority.task == child.task for m in self.members):
+            raise ValueError("Duplicate delegation")
+        self.members.append(self)
 
     def check(self):
         brief = self.session.briefing()
@@ -90,8 +105,12 @@ class _Run:
             event = "failed"
             raise
         finally:
-            self.monitor.emit("handover" if self.session.handover else event, turn=self.turns)
-        return Outcome(result, self.turns, self.session.handover, self.session.escalations())
+            for member in self.members:
+                member.session.briefing()
+                member.monitor.emit("handover" if member.session.handover else event, turn=member.turns)
+        stopped = {m.tools.gate.authority.task: m.session.handover for m in self.members if m.session.handover}
+        return Outcome(result, sum(m.turns for m in self.members), self.session.handover,
+                       tuple(r for m in self.members for r in m.session.escalations()), stopped)
 
 
 @contextmanager
@@ -100,10 +119,31 @@ def _connect(framework, *, out, contract, authority, observe=(), **scope):
         yield _Run(tools, framework, **scope)
 
 
-async def langgraph(model, tools, messages, *, max_turns=6, **settings):
-    """Run a LangGraph MessagesState loop with a native ToolNode and serial admission."""
+class GraphNodes:
+    """Keep application edges, routing and state. Use one instance per task run."""
+
+    def __init__(self, run, model, tools):
+        self.run, self.model, self.tools = run, model, tools
+
+    def before(self, node):
+        """Check a trusted state-only routing node on entry and exit."""
+        async def checked(state):
+            self.run.check()
+            result = node(state)
+            if inspect.isawaitable(result):
+                result = await result
+            self.run.check()
+            return result
+        return checked
+
+    async def invoke(self, graph, *args, **kwargs):
+        return await self.run.finish(lambda: graph.ainvoke(*args, **kwargs))
+
+
+@contextmanager
+def graph_nodes(model, tools, *, parent=None, max_turns=6, messages_key="messages", **settings):
+    """Wrap an async model node and a standard native ToolNode inside a caller-owned graph."""
     from langchain_core.messages import ToolMessage
-    from langgraph.graph import END, START, MessagesState, StateGraph
     from langgraph.prebuilt import ToolNode
 
     async def intercept(request, handler):
@@ -127,39 +167,46 @@ async def langgraph(model, tools, messages, *, max_turns=6, **settings):
         async def predict(brief):
             active = [t for n,t in node.tools_by_name.items() if n in brief["active"]]
             bound = model.bind_tools(active) if active else model
-            return await bound.ainvoke(state["messages"])
+            return await bound.ainvoke(state[messages_key])
         if run.turns >= max_turns:
             run.check()
             raise RuntimeError("Model turn limit")
-        return {"messages": [await run.infer(predict)]}
+        return {messages_key: [await run.infer(predict)]}
 
     if isinstance(tools, ToolNode):
         if getattr(tools, "_wrap_tool_call", None) or getattr(tools, "_awrap_tool_call", None):
             raise ValueError("Use plain tools. Existing ToolNode middleware cannot be discarded.")
         tools = list(tools.tools_by_name.values())
-    node = ToolNode(tools, awrap_tool_call=intercept, handle_tool_errors=False)
-    graph = StateGraph(MessagesState)
-    graph.add_node("model", choose)
-    graph.add_node("tools", node)
-    graph.add_edge(START, "model")
-    graph.add_conditional_edges("model", lambda s: "tools" if s["messages"][-1].tool_calls else END)
-    graph.add_edge("tools", "model")
-    app = graph.compile()
     with _connect("LangGraph", **settings) as run:
-        run.tools.register((n, t.get_input_jsonschema()) for n,t in node.tools_by_name.items())
-        return await run.finish(lambda: app.ainvoke({"messages": messages},
-                                                   {"recursion_limit": 2 * max_turns + 2}))
+        if parent is not None:
+            run.attach(parent.run)
+        node = ToolNode(tools, awrap_tool_call=intercept, handle_tool_errors=False,
+                        messages_key=messages_key)
+        run.tools.register((n, t.get_input_jsonschema()) for n,t in node.tools_by_name.items()
+                           if n in run.session.tools)
+        yield GraphNodes(run, choose, node)
 
 
-async def openai_agents(agent, prompt, *, max_turns=6, context=None, **settings):
-    """Wrap one Agent and its native function tools. No hosted tools, handoffs or streams."""
-    from agents import FunctionTool, Model, RunConfig, Runner
-    from agents.exceptions import UserError
+async def langgraph(model, tools, messages, *, max_turns=6, **settings):
+    from langgraph.graph import END, START, MessagesState, StateGraph
 
-    if agent.handoffs or agent.mcp_servers or any(not isinstance(t, FunctionTool) or
-            getattr(t, "_is_agent_tool", False) for t in agent.tools):
-        raise ValueError("Only local function tools on one Agent are supported")
-    config = RunConfig(tracing_disabled=True)
+    with graph_nodes(model, tools, max_turns=max_turns, **settings) as nodes:
+        graph = StateGraph(MessagesState)
+        graph.add_node("model", nodes.model)
+        graph.add_node("tools", nodes.tools)
+        graph.add_edge(START, "model")
+        graph.add_conditional_edges("model", lambda s: "tools" if s["messages"][-1].tool_calls else END)
+        graph.add_edge("tools", "model")
+        return await nodes.invoke(graph.compile(), {"messages": messages},
+                                  {"recursion_limit": 2 * max_turns + 2})
+
+
+def _bind(agent, run, config, transfers):
+    from agents import FunctionTool, Model
+
+    if agent.mcp_servers or any(not isinstance(t, FunctionTool) or getattr(t, "_is_agent_tool", False)
+                                for t in agent.tools):
+        raise ValueError("Only local function tools are supported")
     delegate = agent.model if isinstance(agent.model, Model) else config.model_provider.get_model(agent.model)
 
     class CheckedModel(Model):
@@ -190,17 +237,55 @@ async def openai_agents(agent, prompt, *, max_turns=6, context=None, **settings)
         wrapped.on_invoke_tool = invoke
         return wrapped
 
-    with _connect("OpenAI Agents SDK", **settings) as run:
-        run.tools.register((t.name,t.params_json_schema) for t in agent.tools)
-        bound = agent.clone(model=CheckedModel(), tools=[wrap(t) for t in agent.tools])
+    local = [t for t in agent.tools if t.name in run.session.tools]
+    run.tools.register((t.name,t.params_json_schema) for t in local)
+    return agent.clone(model=CheckedModel(), tools=[wrap(t) for t in local], handoffs=transfers)
+
+
+async def openai_agents(agent, prompt, *, max_turns=6, context=None, delegations=None, **settings):
+    """Bind each native Agent target by name to a pre-issued, direct child."""
+    from agents import Agent, RunConfig, Runner, handoff
+    from agents.exceptions import UserError
+    from agents.extensions.handoff_filters import remove_all_tools
+
+    config = RunConfig(tracing_disabled=True)
+    remaining = dict(delegations or {})
+    with ExitStack() as stack:
+        def connect(opts):
+            return stack.enter_context(_connect("OpenAI Agents SDK", **opts))
+
+        def transfer(target, parent):
+            if not isinstance(target, Agent) or target.name not in remaining:
+                raise ValueError("Each handoff needs a unique Agent target and child settings")
+            child = connect(remaining.pop(target.name))
+            child.attach(parent)
+
+            def enabled(ctx, owner):
+                return child.session.briefing()["state"] == "active"
+
+            def enter(ctx):
+                parent.check()
+                child.check()
+                parent.monitor.emit("transfer", target=child.tools.gate.authority.task)
+
+            return handoff(bind(target, child), on_handoff=enter, is_enabled=enabled,
+                           input_filter=remove_all_tools, failure_error_function=None)
+
+        def bind(current, member):
+            transfers = [transfer(t, member) for t in current.handoffs]
+            return _bind(current, member, config, transfers)
+
+        run = connect(settings)
+        bound = bind(agent, run)
+        if remaining:
+            raise ValueError("Unmatched child settings")
 
         async def execute():
             try:
                 return await Runner.run(bound, prompt, context=context, max_turns=max_turns,
                                         run_config=config)
             except UserError as exc:
-                # The SDK wraps exceptions from function tools. Only unwrap our own stop.
-                if isinstance(exc.__cause__, _Stop) and run.session.handover:
+                if isinstance(exc.__cause__, _Stop) and any(m.session.handover for m in run.members):
                     raise _Stop from exc
                 raise
 

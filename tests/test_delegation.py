@@ -130,3 +130,31 @@ class Delegation(unittest.TestCase):
             h.ticket,"not_applied","proof",True,True)), "released")
         self.assertEqual(self.owner.snapshot(load(PARENT)[2])[1]["r2.max"],0)
         self.assertTrue(self.spend(sibling,"now"))
+
+    def test_parent_console_can_close_only_subtree(self):
+        root_ticket = self.pending(self.owner, PARENT, "log")
+        child_ticket = self.pending(self.child, CHILD, "send")
+        outsider = Authority.issue(self.db, "outsider", CHILD)
+        receipts = self.folder/"receipts.db"
+        ui = LiveConsole(self.db, "main", "desk", receipts)
+
+        def act(action, ticket="", target="main"):
+            return ui.dispatch(dict(action=action, target=target, ticket=ticket,
+                                    revision=ui.state()["revision"]))["result"]
+
+        self.assertEqual([t["pending"] for t in ui.state()["tree"]], [1, 1])
+        with self.assertRaises(ValueError):
+            act("revoked", target=outsider.task)
+        act("takeover")
+        self.assertEqual([t["status"] for t in ui.state()["tree"]], ["takeover"]*2)
+        self.assertEqual(outsider.snapshot(load(CHILD)[2])[0], "active")
+        for h, decision, expected in ((root_ticket,"applied","consumed"),
+                                      (child_ticket,"not_applied","closed_unapplied")):
+            self.assertEqual(act("inspect",h.ticket),"pending")
+            publish_receipt(receipts,h,Receipt(h.ticket,decision,"proof-"+h.task,True,True))
+            self.assertEqual(act("inspect",h.ticket),"verified")
+            self.assertEqual(act("close",h.ticket),expected)
+            with self.assertRaises(ValueError):
+                act("close",h.ticket)
+        self.assertEqual(self.owner.snapshot(load(PARENT)[2])[1], {"r1.max":1, "r2.max":1})
+        self.assertFalse(self.spend(self.child,"closed"))
