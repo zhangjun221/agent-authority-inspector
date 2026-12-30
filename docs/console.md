@@ -1,5 +1,7 @@
 # 在本地控制台复验和接管
 
+下文介绍隔离演练。要连接真实任务，请参考[实时管控](adapters.md)，使用已签发的授权库与任务编号。
+
 ```sh
 inspector ui --operator desk-A --port 0
 ```

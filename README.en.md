@@ -1,4 +1,6 @@
-# Agent Authority Inspector · 2.3.0
+# Agent Authority Inspector · 2.4.0.dev0
+
+[Live task controls](docs/adapters.md) · Optional LangGraph, OpenAI Agents SDK and MCP integrations.
 
 **An agent wrote the approved brief. The backend also queued an outgoing message. Would you grant it autonomy?** Compare two runs under two policies, inspect independent evidence and follow up after a stop.
 
