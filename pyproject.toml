@@ -4,19 +4,32 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "agent-authority-inspector"
-version = "2.4.0"
-description = "Local runtime guards and independent authority checks for Python tools, stdio MCP and Streamable HTTP MCP"
-readme = "README.md"
+version = "2.5.0rc1"
+description = "Local permission checks, runtime controls and delegated authority for Python agents and MCP tools"
+readme = {file = "docs/pypi.md", content-type = "text/markdown"}
+keywords = ["agents", "authorization", "delegation", "mcp", "langgraph", "audit"]
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.10"
 dependencies = ["PyYAML>=6,<7"]
 classifiers = [
-    "Development Status :: 3 - Alpha",
+    "Development Status :: 4 - Beta",
     "Environment :: Console",
     "Operating System :: POSIX",
+    "Operating System :: MacOS :: MacOS X",
     "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Software Development :: Testing",
+    "Topic :: Security",
 ]
+
+[project.urls]
+Homepage = "https://github.com/zhangjun221/agent-authority-inspector"
+Repository = "https://github.com/zhangjun221/agent-authority-inspector"
+Issues = "https://github.com/zhangjun221/agent-authority-inspector/issues"
+Changelog = "https://github.com/zhangjun221/agent-authority-inspector/blob/main/CHANGELOG.md"
 
 [project.scripts]
 inspector = "inspector.cli:main"

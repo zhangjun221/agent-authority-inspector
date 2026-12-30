@@ -1,0 +1,49 @@
+name: Publish approved distribution
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Confirm the selected stable release tag (vX.Y.Z)"
+        required: true
+        type: string
+permissions: {}
+jobs:
+  build:
+    if: github.ref_type == 'tag' && github.ref_name == inputs.tag
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: |
+          python - <<'PY'
+          import os, re, tomllib
+          version = tomllib.load(open("pyproject.toml", "rb"))["project"]["version"]
+          if not re.fullmatch(r"\d+\.\d+\.\d+", version) or "v"+version != os.environ["GITHUB_REF_NAME"]:
+              raise SystemExit("Select the matching stable release tag")
+          PY
+          python -m pip install build twine
+          python -m build
+          python -m twine check --strict dist/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages
+          path: dist/
+          if-no-files-found: error
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v6
+        with:
+          name: packages
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1

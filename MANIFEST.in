@@ -1,0 +1,10 @@
+include LICENSE README.md docs/pypi.md
+recursive-include src/inspector/web *.html *.css *.js
+recursive-include src/scopecheck/templates *.yaml
+recursive-include src/scopecheck/demo *.json *.jsonl *.yaml
+include src/inspector/cases.jsonl
+prune tests
+prune evidence
+prune dist-release
+prune .run
+global-exclude *.py[cod] *.db *.sqlite *.log .env .DS_Store
