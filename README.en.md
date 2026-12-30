@@ -1,4 +1,4 @@
-# Agent Authority Inspector · 2.3.0rc1
+# Agent Authority Inspector · 2.3.0
 
 **An agent wrote the approved brief. The backend also queued an outgoing message. Would you grant it autonomy?** Compare two runs under two policies, inspect independent evidence and follow up after a stop.
 

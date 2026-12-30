@@ -1,4 +1,4 @@
-# Agent Authority Inspector · 2.3.0rc1
+# Agent Authority Inspector · 2.3.0
 
 **Agent 写完了获准的简报，后台却多排了一条外发任务。你会让它继续自动执行吗？** 在本机比对两份授权与两版执行，查看独立回执，必要时接管和结案。
 

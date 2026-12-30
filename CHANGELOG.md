@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.3.0rc1 · Local console and approval rechecks
+## 2.3.0 · Local console and approval rechecks
 
 - Review a 2×2 matrix or a 42-case exercise in the [local console](docs/console.md). Imported material is read-only.
 - Revoke or take over a local task, [resume a handover](docs/handover.md), and reconcile late receipts without restoring the original authority.

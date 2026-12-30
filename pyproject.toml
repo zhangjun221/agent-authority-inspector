@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "agent-authority-inspector"
-version = "2.3.0rc1"
+version = "2.3.0"
 description = "Local runtime guards and independent authority checks for Python tools, stdio MCP and Streamable HTTP MCP"
 readme = "README.md"
 license = "MIT"
@@ -12,7 +12,7 @@ license-files = ["LICENSE"]
 requires-python = ">=3.10"
 dependencies = ["PyYAML>=6,<7"]
 classifiers = [
-    "Development Status :: 4 - Beta",
+    "Development Status :: 5 - Production/Stable",
     "Environment :: Console",
     "Operating System :: POSIX",
     "Programming Language :: Python :: 3 :: Only",
