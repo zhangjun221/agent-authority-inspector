@@ -10,6 +10,7 @@ from scopecheck.capture import capture
 from scopecheck.protocol import payload, refused
 
 from .authority import Receipt
+from .delegation import ancestors
 from .projection import load, project
 from .recording import Tools
 
@@ -24,7 +25,7 @@ def _tool_sql(op, table, field, database, source):
     ):
         return sqlite3.SQLITE_DENY
     target = field if op == sqlite3.SQLITE_ALTER_TABLE else table
-    if target in ("inspector_authority", "inspector_holds") and op != sqlite3.SQLITE_READ:
+    if (target or "").lower().startswith("inspector_") and op != sqlite3.SQLITE_READ:
         return sqlite3.SQLITE_DENY
     return sqlite3.SQLITE_OK
 
@@ -117,10 +118,11 @@ class Gate:
                     gap.append(stop)
                 elif stop:
                     fail.append(stop)
+            inherited = ancestors(db, self.authority.task) if db is not None and claims else {}
             for key, limit in claims:
                 if "pending" in gap:
                     continue
-                if counts.get(key, 0) >= limit:
+                if max(counts.get(key, 0), inherited.get(key, 0)) >= limit:
                     if key in self.uncertain:
                         gap.append(key + ".unconfirmed_spend")
                     else:

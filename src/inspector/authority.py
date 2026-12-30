@@ -12,6 +12,7 @@ from pathlib import Path
 from scopecheck.core import require
 
 from .projection import load
+from . import delegation
 
 
 @dataclass(frozen=True)
@@ -42,6 +43,7 @@ def operation(tool, args):
 
 
 def _schema(db):
+    delegation.schema(db)
     db.execute("""CREATE TABLE IF NOT EXISTS inspector_holds(
         ticket TEXT PRIMARY KEY, task TEXT NOT NULL, contract TEXT NOT NULL, tool TEXT NOT NULL,
         operation TEXT NOT NULL, keyed INTEGER NOT NULL, units TEXT NOT NULL, state TEXT NOT NULL,
@@ -70,22 +72,54 @@ class Authority:
                 "INSERT INTO inspector_authority VALUES (?, ?, 'active', '{}', ?)",
                 (task, digest, time.time_ns()),
             )
+            conn.execute("INSERT INTO inspector_delegations VALUES (?,NULL,?,?,'{}')",
+                         (task, task, json.dumps(delegation.describe(cfg))))
         return ref
+
+    @classmethod
+    def delegate(cls, parent_db, parent_task, child_task, child_contract, *, parent_contract=None):
+        """Trusted host only. Existing grants without a scope index need the original policy once."""
+        parent, child = cls(parent_db, parent_task), cls(parent_db, child_task)
+        cfg, _, digest = load(child_contract)
+        require(cfg.get("review") != "required" and parent_task != child_task, "无效子委托")
+        child_scope = delegation.describe(cfg)
+        with parent.transaction() as db:
+            row = db.execute("SELECT contract,state FROM inspector_authority WHERE task=?",
+                             (parent_task,)).fetchone()
+            require(row and row[1] == "active", "父授权不存在或已停止")
+            _, root, scope, mapping = delegation.lookup(db, parent_task)
+            if parent_contract is not None:
+                original, _, expected = load(parent_contract)
+                require(expected == row[0], "原合同不匹配")
+                scope = delegation.describe(original)
+                db.execute("INSERT OR IGNORE INTO inspector_delegations VALUES (?,NULL,?,?,'{}')",
+                           (parent_task, parent_task, json.dumps(scope)))
+            charges = delegation.prove(scope, child_scope, parent_task, mapping)
+            db.execute("INSERT INTO inspector_authority VALUES (?,?,'active','{}',?)",
+                       (child_task, digest, time.time_ns()))
+            db.execute("INSERT INTO inspector_delegations VALUES (?,?,?,?,?)",
+                       (child_task, parent_task, root, json.dumps(child_scope), json.dumps(charges)))
+        return child
+
+    @property
+    def parent(self):
+        with closing(self.connect()) as db:
+            return delegation.lookup(db, self.task)[0]
 
     def connect(self):
         # Never create an empty replacement when the authority database goes away.
         return sqlite3.connect(self.db.as_uri() + "?mode=rw", uri=True, timeout=5, isolation_level=None)
 
     def stop(self, reason="revoked"):
+        with self.transaction() as db:
+            return bool(self._stop(db, reason))
+
+    def _stop(self, db, reason):
         require(reason in ("revoked", "takeover"), "仅支持撤权或接管")
-        with closing(self.connect()) as conn:
-            conn.execute("BEGIN IMMEDIATE")
-            changed = conn.execute(
-                "UPDATE inspector_authority SET state=?, changed_ns=? WHERE task=? AND state='active'",
-                (reason, time.time_ns(), self.task),
-            ).rowcount
-            conn.commit()
-            return bool(changed)
+        at = time.time_ns()
+        return [task for task, _ in delegation.subtree(db, self.task)
+                if db.execute("UPDATE inspector_authority SET state=?,changed_ns=? "
+                              "WHERE task=? AND state='active'", (reason, at, task)).rowcount]
 
     def read(self, conn, digest):
         row = conn.execute(
@@ -115,6 +149,8 @@ class Authority:
                     conn.rollback()
 
     def spend(self, conn, digest, counts):
+        _, before, _ = self.read(conn, digest)
+        delegation.ancestors(conn, self.task, debit={k: v - before.get(k, 0) for k, v in counts.items()})
         changed = conn.execute(
             "UPDATE inspector_authority SET counts=? WHERE task=? AND contract=? AND state='active'",
             (json.dumps(counts, sort_keys=True), self.task, digest),
@@ -136,23 +172,26 @@ class Authority:
         with closing(self.connect()) as db:
             return self._holds(db)
 
-    def snapshot(self, digest):
+    def snapshot(self, digest, *, session=False):
         """One read view. Never hold the transaction across tool or model calls."""
         with closing(self.connect()) as db:
             db.execute("BEGIN")
-            delegation = self.read(db, digest)
-            return (*delegation, self._holds(db))
+            state, counts, at = self.read(db, digest)
+            holds = self._holds(db)
+            if not session:
+                return state, counts, at, holds
+            for key, used in delegation.ancestors(db, self.task).items():
+                counts[key] = max(counts.get(key, 0), used)
+            busy = {tool for task, tool, _, _ in delegation.shared_pending(db, self.task)
+                    if task != self.task}
+            return state, counts, at, holds, busy, delegation.lookup(db, self.task)[0]
 
     def barrier(self, db, event, proxy, claims):
-        row = db.execute(
-            """SELECT state,operation FROM inspector_holds
-            WHERE task=? AND tool=? AND (state='pending' OR fence=1)""",
-            (self.task, event["name"]),
-        ).fetchone()
-        if row:
-            if row[0] == "pending":
+        for owner, _, state, fingerprint in delegation.shared_pending(db, self.task, event["name"]):
+            if state == "pending":
                 return "pending"
-            if not proxy or not claims or row[1] != operation(event["name"], event["args"]):
+            if (owner != self.task or not proxy or not claims
+                    or fingerprint != operation(event["name"], event["args"])):
                 return "same_key_only"
         return None
 

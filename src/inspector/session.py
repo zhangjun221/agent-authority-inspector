@@ -17,6 +17,7 @@ class HandoverSummary:
     applied: tuple
     pending: tuple
     transferred_obligations: tuple
+    parent_task: str | None = None
 
 
 @dataclass(frozen=True)
@@ -69,6 +70,8 @@ class Session:
         self._applied = ()
         self._pending = ()
         self._done = set()
+        self._busy = set()
+        self._parent = None
 
     def _progress(self, holds):
         applied = [{"tool": h.tool, "evidence": h.ticket} for h in holds if h.state == "consumed"]
@@ -101,13 +104,15 @@ class Session:
         if self.handover:
             return {}
         try:
-            state, counts, changed, holds = self.gate.authority.snapshot(self.gate.digest)
+            state, counts, changed, holds, self._busy, self._parent = self.gate.authority.snapshot(
+                self.gate.digest, session=True)
             self._progress(holds)
         except (sqlite3.Error, OSError, ValueError, TypeError):
             state, counts, changed = "unknown", {}, None
         if state != "active":
             self.handover = HandoverSummary(
-                state, changed, self._applied, self._pending, tuple(sorted(self._remaining().elements()))
+                state, changed, self._applied, self._pending, tuple(sorted(self._remaining().elements())),
+                self._parent
             )
         return counts
 
@@ -134,6 +139,7 @@ class Session:
         remaining = self._remaining()
         blocked = self._blocked_operations()
         allowed = set(self.tools)
+        allowed.difference_update(self._busy)
         if self.scoped:
             # A refused request transfers one task slot to review. A remaining
             # policy quota is not a new instruction to change its recipient.
