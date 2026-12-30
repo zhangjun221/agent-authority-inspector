@@ -81,6 +81,7 @@ def refusal(uid, call, options, resource=False, *, sent=False):
 class Bridge:
     def __init__(self, gate, log):
         self.log, self.gate = log, gate
+        self.monitor = None
         self.pending = {}
         self.options = set()
         self.streams = {"in": bytearray(), "out": bytearray()}
@@ -152,12 +153,16 @@ class Bridge:
                 return refusal(uid, call, self.options, method == "resources/read")
             self.pending[uid] = call
             self.gate.pending.add((name, call["event"]["request"]))
+            if self.monitor:
+                self.monitor.emit("dispatch", tool=name)
             return None
 
     def _finish(self, uid, call, result):
         # Guard metadata belongs only to the local journal, never to the MCP client.
         self.gate.finish(call, result, self.log.seq + 1)
         self.record("out", dict(jsonrpc="2.0", id=uid, result=result))
+        if self.monitor:
+            self.monitor.call(call)
 
     def response(self, raw, *, expected=...):
         """Withhold a disallowed result before any of its payload reaches the client."""
@@ -241,8 +246,15 @@ def session(args, transport):
     gate = Gate(args.guard, "shadow" if args.shadow else "enforce", authority)
     with capture(args.out, args.observe, transport + "-guard") as log:
         bridge = Bridge(gate, log)
+        if getattr(args, "live", False):
+            from .live import Monitor
+            from .session import Session
+
+            bridge.monitor = Monitor(Session(gate), transport)
         try:
             yield bridge
         finally:
             if bridge.pending or gate.pending or any(bridge.streams.values()):
                 log.failed = True
+            if bridge.monitor:
+                bridge.monitor.emit("end")

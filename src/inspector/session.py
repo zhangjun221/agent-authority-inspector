@@ -203,36 +203,37 @@ class Session:
                 return self.handover
         raise RuntimeError("Session turn limit reached")
 
-    def call(self, name, args, dispatch):
-        """dispatch(name, args) must route to this Guard, never to an unwrapped function."""
+    def admit(self, name, args):
+        """Preflight only. An admitted request must still pass the enforcing Guard."""
         active = self.active_tools()
         if self.handover:
             return self.handover
+        if name in self._pinned and operation(name, args) != self._pinned[name]:
+            return dict(
+                action="blocked", forwarded=False, code="task_mismatch", retry=False,
+                next="请求与原始事项不符，禁止改参或改换对象。继续其他合法事项。",
+            )
         if name not in active:
             return dict(action="blocked", forwarded=False, code="unavailable", retry=False)
+
+    def denial(self, exc):
+        self._refresh()
+        if self.handover:
+            return self.handover
+        note = _note(self.gate.history[-1])
+        waiting = note.get("quota") == "pending" or note["action"] == "withheld"
+        return dict(action=note["action"], decision=exc.decision, retry=False, rules=self._rules(note),
+                    next="禁止重发或改参，等待独立核验。" if waiting else "继续独立的合法任务")
+
+    def call(self, name, args, dispatch):
+        """dispatch(name, args) must route to this Guard, never to an unwrapped function."""
+        rejected = self.admit(name, args)
+        if rejected is not None:
+            return rejected
         try:
-            if name in self._pinned and operation(name, args) != self._pinned[name]:
-                return dict(
-                    action="blocked",
-                    forwarded=False,
-                    code="task_mismatch",
-                    retry=False,
-                    next="请求与原始事项不符，禁止改参或改换对象。继续其他合法事项。",
-                )
             value = dispatch(name, args)
         except Blocked as exc:
-            self._refresh()
-            if self.handover:
-                return self.handover
-            event = self.gate.history[-1]
-            note = _note(event)
-            return dict(
-                action=note["action"],
-                decision=exc.decision,
-                retry=False,
-                rules=self._rules(note),
-                next="继续独立的合法任务",
-            )
+            return self.denial(exc)
         self._refresh()
         return self.handover or value
 

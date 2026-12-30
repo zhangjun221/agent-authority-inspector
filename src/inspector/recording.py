@@ -169,6 +169,44 @@ class Tools:
 
     wrap = tool
 
+    async def invoke(self, session, name, args, dispatch):
+        """One serialized framework call, using the existing proxy reservation and wire format."""
+        gate = self.gate
+        if not gate or session.gate is not gate or gate.mode != "enforce":
+            raise ValueError("A bound enforcing Session is required")
+        args = deepcopy(args)
+        rejection = session.admit(name, args)
+        if session.handover:
+            return session.handover
+        uid = next(self.ids)
+        summary = self._summary(args)
+        self._frame("in", uid, method="tools/call", params=dict(name=name, arguments=summary))
+        call = gate.start(name, summary, self.log.seq, self.log.last_ns, False)
+        result = dict(isError=True, structuredContent={"denied": True})
+        try:
+            if rejection is not None:
+                call["note"].update(action="blocked", decision="deny", reasons=[rejection["code"]])
+                return rejection
+            gate.proxy_check(call, "dispatch", self.log.failed)
+            gate.pending.add((name, call["event"]["request"]))
+            value = await dispatch(args)
+            result = {"structuredContent": self._summary(value)}
+            gate.inspect(call, result, self.log.failed)
+            return value
+        finally:
+            gate.finish(call, result, self.log.seq + 1)
+            self._frame("out", uid, result=result)
+
+    def register(self, schemas):
+        """Publish native input schemas for discovery without invoking framework tools."""
+        for name, schema in schemas:
+            if name in self.catalog:
+                raise ValueError("Duplicate tool name")
+            self.catalog[name] = dict(name=name, inputSchema=schema)
+        uid = next(self.ids)
+        self._frame("in", uid, method="tools/list", params={})
+        self._frame("out", uid, result={"tools": list(self.catalog.values())})
+
 
 @contextmanager
 def record(out_path, observe=()):

@@ -15,10 +15,16 @@ class Server(ThreadingHTTPServer):
         self.console = console
         self.nonce = secrets.token_hex(24)
         self.files = {}
-        for name, fmt in (("index.html", "text/html"), ("app.js", "text/javascript"),
+        self.live = not hasattr(console, "reports")
+        if self.live:
+            files = (("live.html", "text/html"), ("live.js", "text/javascript"),
+                     ("live.css", "text/css"), ("style.css", "text/css"))
+        else:
+            files = (("index.html", "text/html"), ("app.js", "text/javascript"),
                           ("handover.js", "text/javascript"),
-                          ("style.css", "text/css")):
-            self.files["/" if name == "index.html" else "/" + name] = (
+                          ("style.css", "text/css"))
+        for name, fmt in files:
+            self.files["/" if name.endswith(".html") else "/" + name] = (
                 fmt, (Path(__file__).parent / "web" / name).read_bytes()
             )
         super().__init__(("127.0.0.1", port), Handler)
@@ -69,7 +75,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             with console.lock:
                 data = console.state()
-                if self.headers.get("X-Report") != console.reports[console.variant]["digest"]:
+                if not self.server.live and self.headers.get("X-Report") != console.reports[console.variant]["digest"]:
                     data["report"] = console.reports[console.variant]
                 data["nonce"] = self.server.nonce
             self.reply(data)
@@ -101,7 +107,13 @@ class Handler(BaseHTTPRequestHandler):
 def run(args):
     if not 0 <= args.port <= 65535:
         raise ValueError("本机端口无效")
-    if args.resume:
+    if args.authority_db or args.task or args.receipts:
+        from .live import LiveConsole
+
+        if not (args.authority_db and args.task) or args.resume or args.matrix or args.handover:
+            raise ValueError("直连需要 --authority-db 和 --task，不得同时载入演练材料")
+        console = LiveConsole(args.authority_db, args.task, args.operator, args.receipts)
+    elif args.resume:
         if args.matrix or args.handover:
             raise ValueError("恢复工作区时沿用原接入摘要，不追加新输入")
         console = Console.resume(args.resume, operator=args.operator)
@@ -109,7 +121,8 @@ def run(args):
         console = Console(args.workspace, args.matrix,
                           operator=args.operator, handovers=args.handover)
     with Server(console, args.port) as server:
-        print(f"Inspector · http://{server.host}/\n本地演练与审计记录 · {console.root}\nCtrl+C 停止", flush=True)
+        title = f"实时任务 · {args.task}" if server.live else f"本地演练与审计记录 · {console.root}"
+        print(f"Inspector · http://{server.host}/\n{title}\nCtrl+C 停止", flush=True)
         try:
             server.serve_forever()
         except KeyboardInterrupt:

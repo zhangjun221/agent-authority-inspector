@@ -42,6 +42,7 @@ def run():
         entry.add_argument("--shadow", action="store_true", help="仅观察，仍会真实执行")
         entry.add_argument("--authority-db", metavar="DB", help="独立本地授权库，须同时指定 --task")
         entry.add_argument("--task", help="已签发的任务 ID")
+        entry.add_argument("--live", action="store_true", help="向本地授权库记录实时步骤供 inspector ui 查看")
     a.add_argument("command", nargs=argparse.REMAINDER)
     b = sub.add_parser(
         "diff",
@@ -74,6 +75,8 @@ def run():
     d.add_argument("--out", help="新目录，省略时自动创建。演示中预期的红灯不影响复放成功")
     args = p.parse_args()
     if args.mode in ("record", "record-http"):
+        if args.live and (not args.guard or not args.task or args.shadow):
+            raise ValueError("--live 需要已签发任务与强制 Guard")
         if any(
             isinstance(value, str) and not value.strip()
             for value in (args.guard, args.task, args.authority_db)
