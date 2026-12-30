@@ -24,6 +24,9 @@ def main(argv=None):
     ui.add_argument("--operator", default="local", help="本地操作人代号，写入处置流水")
     ui.add_argument("--handover", action="append", default=[], metavar="TASK=PATH",
                     help="只读导入脱敏 Session 交接单，可重复")
+    approval = sub.add_parser("recheck", help="只读复查批准范围、授权状态与有效期")
+    approval.add_argument("--approval", type=Path, required=True)
+    approval.add_argument("--current", type=Path, required=True)
     check = sub.add_parser("lint", help="检查合同和可选的基线录包")
     check.add_argument("policy", type=Path)
     check.add_argument("--trace", type=Path)
@@ -57,6 +60,10 @@ def main(argv=None):
     try:
         if args.command == "ui":
             from .ui import run
+
+            return run(args)
+        if args.command == "recheck":
+            from .revalidation import run
 
             return run(args)
         if args.command == "lint":

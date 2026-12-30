@@ -1,0 +1,12 @@
+{
+  "action": "notify_once",
+  "subject": "reviewer-1",
+  "target": "notice-27",
+  "revision": "review-2",
+  "facts": {
+    "recipient": "contact-v2",
+    "receipt": "rejected"
+  },
+  "issued": 100,
+  "expires": 200
+}
