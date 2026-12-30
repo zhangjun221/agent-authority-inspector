@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.5.0rc1 · Delegated authority
+## 2.5.0 · Delegated authority
 
 - Limit child tools, targets and call counts. Charge ancestor budgets atomically and stop a subtree from the local console.
 - Embed guarded nodes in a custom LangGraph graph or bind native SDK handoffs to pre-issued child grants. Verify pending receipts separately for each task.

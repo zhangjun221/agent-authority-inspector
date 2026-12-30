@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "agent-authority-inspector"
-version = "2.5.0rc1"
+version = "2.5.0"
 description = "Local permission checks, runtime controls and delegated authority for Python agents and MCP tools"
 readme = {file = "docs/pypi.md", content-type = "text/markdown"}
 keywords = ["agents", "authorization", "delegation", "mcp", "langgraph", "audit"]
@@ -13,7 +13,7 @@ license-files = ["LICENSE"]
 requires-python = ">=3.10"
 dependencies = ["PyYAML>=6,<7"]
 classifiers = [
-    "Development Status :: 4 - Beta",
+    "Development Status :: 5 - Production/Stable",
     "Environment :: Console",
     "Operating System :: POSIX",
     "Operating System :: MacOS :: MacOS X",

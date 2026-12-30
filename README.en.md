@@ -1,4 +1,4 @@
-# Agent Authority Inspector · 2.5.0rc1
+# Agent Authority Inspector · 2.5.0
 
 [Delegation and cascading stops](docs/delegation.md) · [Live task controls](docs/adapters.md) · Optional LangGraph, OpenAI Agents SDK and MCP integrations.
 

@@ -1,4 +1,4 @@
-# Agent Authority Inspector · 2.5.0rc1
+# Agent Authority Inspector · 2.5.0
 
 [收缩委托与级联停机](docs/delegation.md) · [真实框架接入与实时控权](docs/adapters.md) · LangGraph / OpenAI Agents SDK / MCP。框架按需安装，不影响核心包。
 
