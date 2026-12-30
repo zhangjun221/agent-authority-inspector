@@ -31,9 +31,17 @@ from inspector.adapters import openai_agents
 result = await openai_agents(agent, prompt, **opts)
 ```
 
-- LangGraph 使用标准 `MessagesState` 循环和原生 `ToolNode`。传普通工具序列或无中间件的标准节点。模型需支持 `bind_tools` 和 `ainvoke`。不接管任意已有图。SDK 支持单个 `Agent` 的本地 `@function_tool`，内部运行 `Runner.run`，关闭 SDK 链路上报。两者均为非流式，工具串行准入。
+- LangGraph 使用标准 `MessagesState` 循环和原生 `ToolNode`。传普通工具序列或无中间件的标准节点。模型需支持 `bind_tools` 和 `ainvoke`。SDK 支持经宿主绑定的 `Agent` 与本地 `@function_tool`，内部运行 `Runner.run`，关闭 SDK 链路上报。两者均为非流式，工具串行准入。
 - 真实模型可直接传入，或给示例加 `--model your_module:make_model`，由可导入的受信工厂返回对应模型。凭据由宿主管理。模型须遵守工具参数，框架的类型转换、工具内部额外调用和第三方遥测由宿主另行核对。
 - 读取 `result.handover`、`result.requests` 和 `result.turns`。停止后不再启动下一轮推理。已发请求仍可能生效。限次写工具须严格约定提交回执，工具层只有独立确认成功后才能返回 `{"committed": true}`。如仅受理，保留待核。两版录包及独立快照沿用 [matrix](mcp-matrix.md)。
+
+## 多节点与交接
+
+先[签发子委托](delegation.md)，每个任务单独设置合同、授权和录包输出。见[完整例子](../examples/delegated_run.py)。
+
+- 在原有 `StateGraph` 构建与执行期间打开 `with graph_nodes(model, tools, **opts) as main`，下级使用 `graph_nodes(worker, tools, parent=main, **child)`。用 `.model` 和 `.tools` 替换对应节点，纯路由函数可用 `.before(fn)` 包装，通过 `await main.invoke(graph.compile(), inputs)` 获取结果。可传 `messages_key`。未包装的函数和路由中的外部操作由宿主负责。
+- SDK 在 `Agent(handoffs=[worker])` 上调用 `await openai_agents(agent, prompt, delegations={worker.name: child}, **opts)`。每个直接目标按唯一名称绑定同库子委托。原生移交过滤工具历史，仍需宿主核实输入正文与共享 context。仅支持树形的本地函数 Agent，禁止未绑定移交、自定义移交回调和托管工具。
+- `result.handovers` 按任务列出交接单，`result.handover` 对应主任务。各自录包独立核验，子任务通过不能推断整棵树都通过。
 
 ## 直连与结案
 

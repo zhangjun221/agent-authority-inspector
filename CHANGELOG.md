@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.5.0rc1 · Delegated authority
+
+- Limit child tools, targets and call counts. Charge ancestor budgets atomically and stop a subtree from the local console.
+- Embed guarded nodes in a custom LangGraph graph or bind native SDK handoffs to pre-issued child grants. Verify pending receipts separately for each task.
+- Prepare local wheel and source distributions. Publishing requires an explicit stable tag and manual workflow dispatch.
+
 ## 2.4.0 · Framework adapters and live controls
 
 - Connect standard LangGraph tool loops and single-agent OpenAI Agents SDK runs to Guard, Session and recording. Both frameworks are optional.
