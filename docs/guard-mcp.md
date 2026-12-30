@@ -1,4 +1,4 @@
-# MCP Guard · 2.2.0
+# MCP Guard
 
 沿用 [Python Guard](guard.md) 和 [Inspector](mcp-matrix.md) 的合同。在源码根目录安装 `python -m pip install .`。给已有 `scopecheck record` 或 `record-http` 增加 `--guard policy.yaml` 即开启拦截。不加仍只录包。`--shadow` 只记录判断，**会真的写入**，限隔离环境使用。
 

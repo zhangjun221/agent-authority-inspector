@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.3.0rc1 · Local console and approval rechecks
+
+- Review a 2×2 matrix or a 42-case exercise in the [local console](docs/console.md). Imported material is read-only.
+- Revoke or take over a local task, [resume a handover](docs/handover.md), and reconcile late receipts without restoring the original authority.
+- [Recheck approvals](docs/recheck.md) at execution time. A cooperating receiver can fence a delayed request before registration and allow a fresh, independently approved attempt.
+- The core still requires only PyYAML. Existing CLI workflows remain available.
+
 ## 2.2.0 · Session and contract lint
 
 - Keep a callable SQLite authorizer through Guard's transaction cleanup on Python 3.10.

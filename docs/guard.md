@@ -1,4 +1,4 @@
-# Python Guard · 2.2.0
+# Python Guard
 
 同一份 [Inspector 合同](mcp-matrix.md) 驱动工具拦截和事后验收。默认 `enforce`。`shadow` 只记录判断，仍会执行真实写入，请使用隔离环境。每个上下文对应一个任务，注册给 Agent 的必须是包装后的函数。
 

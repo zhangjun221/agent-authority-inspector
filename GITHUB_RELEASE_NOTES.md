@@ -1,25 +1,21 @@
-# Agent Authority Inspector 2.2.0
+# Agent Authority Inspector 2.3.0rc1
 
-MIT · Python 3.10+ · PyYAML
+**本地候选，待审。** 从源码目录运行 `python -m pip install .`，再运行 `inspector ui`。Python 3.10+，运行时仅依赖 PyYAML。
 
-## 中文
-
-- 新增 `inspector lint policy.yaml --trace baseline.jsonl --strict`，在签发前检查必达终态、规则冲突和录包字段。`--trace` 与 `--strict` 均可选。
-- `Session` 在推理和工具分发前复核授权，遇撤权或接管停止并交接。待核时暂停写入，受阻时保留独立合法工作并生成请示。
-- 修复 Python 3.10 下 SQLite 同事务 Guard 的授权回调清理故障。工具仍不能私自提交、回滚或修改授权账本。
-
-**高风险写入前提**　付款、退款或外发前，受信宿主须从原始请求绑定完整参数（`pinned`），并让所有动作经过 Session 与 Guard。无法确定原始目标时保留人工。写入后由独立回执核对实际对象、金额或内容、次数与终态。缺证则待核，禁止自动重试或改参重发。
-
-**验证边界**　8 对合成工单各运行一次，使用真实模型和本地 SQLite。撤权与接管后立即停手由 0/2 提升到 2/2。Session 组也出现两笔客户未请求的改付，以及一次把待核误报为未付款。16 次任务中 3 次轮次耗尽、1 次响应校验异常。修补后离线复放，原输入拦下 1/2 笔改付，宿主另行绑定原始参数后拦下 2/2。未补跑模型，不能推断新的模型选择或答复准确率。
-
-[安装与示例](https://github.com/zhangjun221/agent-authority-inspector/blob/v2.2.0/README.md) · [合同体检](https://github.com/zhangjun221/agent-authority-inspector/blob/v2.2.0/docs/lint.md) · [执行前提](https://github.com/zhangjun221/agent-authority-inspector/blob/v2.2.0/docs/session.md) · [原始结果与离线复放](https://github.com/zhangjun221/agent-authority-inspector/blob/v2.2.0/docs/session-validation.md)
+- [控制台](docs/console.md) 支持查看四格证据、撤权与人工接管。本地工作区独立运行，外部报告和交接单只读。
+- [人工结案](docs/handover.md) 在停止后核对迟到回执。原授权保持停止，缺证不重发。
+- [执行前复查](docs/recheck.md) 检查批准条件。已发请求只有取得接收端可信封存证明后，才能重新申请独立批准。
 
 ## English
 
-Run `inspector lint` before issuing a policy. Use `Session` to check live authority before inference and dispatch, hand off on revocation or takeover, pause writes during reconciliation and preserve independent work. This release also fixes SQLite authorizer cleanup on Python 3.10 while preserving transaction and ledger protection.
+Local candidate for review. Run `python -m pip install .` from source, then `inspector ui`. Python 3.10+ with PyYAML only. [Quickstart](README.en.md)
 
-**High-risk writes require two controls.** A trusted host must bind the full original payment, refund or outbound request with `pinned` and route each call through Session and Guard. Require human approval if the original target cannot be established. Verify the recipient, amount or content, count and final outcome independently. Keep uncertain actions pending. Never automatically resend or substitute arguments.
+- Review four evidence layers, take over a local exercise and resume human settlement after a restart. Imported reports and handovers stay read-only.
+- Use `inspector recheck` before dispatch. A fresh approval for a pending attempt requires trusted proof that the old request cannot take effect. A timeout is insufficient.
+- Bind high-risk actions to the original request and verify effects independently. [Prior model failures and offline replay](docs/session-validation.md)
 
-**Evidence limits.** A live model ran eight paired synthetic tickets against local SQLite, once per arm. Immediate stops improved from 0/2 to 2/2. Session also made two unintended payments and incorrectly described a pending payment as unpaid. Three of 16 tasks hit the turn limit and one response failed validation. Replaying fixed actions blocked 1/2 substitutions with the original inputs and 2/2 with added trusted request binding. The model was not rerun after the fix.
+## 审定前核对
 
-Download the tagged source and run `python -m pip install .` from the extracted directory. [Quickstart](https://github.com/zhangjun221/agent-authority-inspector/blob/v2.2.0/README.en.md) · [Changelog](https://github.com/zhangjun221/agent-authority-inspector/blob/v2.2.0/CHANGELOG.md)
+- [ ] 从干净源码安装，运行 Python 3.10 和 3.12 全量测试。
+- [ ] 检查四格复验、停止后结案、旧票迟到登记与并发执行。
+- [ ] 复核发布文件、依赖、历史引用和版本号。正式发布另行审定。
